@@ -88,6 +88,8 @@
   const SETTINGS = { 'budget.var': 6500, 'budget.total': 9000 };
   const hh = h => new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, 12).toISOString();
   const INBOX = [
+    { id: 'ibS', ts: hh(20), source: 'WeChat', merchant: 'WeChat Pay', currency: 'HKD', origAmount: 0, amount: 0, date: today,
+      raw: 'WeChat Pay HK: WeChat Pay HK付款憑證', suggest: { section: '日常', item: '餐飲', remark: '', generic: true, needAmt: true } },
     { id: 'ib0', ts: hh(13), source: '信用卡 7708', merchant: 'AlipayHK*P', currency: 'HKD', origAmount: 88, amount: 88, date: today,
       raw: '（示範）信用卡尾數7708於今日在AlipayHK*P消費HKD 88.00。', suggest: { section: '日常', item: '餐飲', remark: '', generic: true } },
     { id: 'ib1', ts: hh(12), source: '信用卡 8166', merchant: 'WECHAT PAY HONG KONG', currency: 'HKD', origAmount: 68.5, amount: 68.5, date: today,
@@ -102,7 +104,7 @@
   const get = p => {
     switch (p.action) {
       case 'splits': return { rows: SPLITS };
-      case 'info': return { sheetUrl: '', version: 12, inboxLast: new Date(Date.now() - 3 * 3600e3).toISOString(), lastBackup: new Date(Date.now() - 2 * 864e5).toISOString(), serverTime: new Date().toISOString(), signal: false, lastWatchdog: new Date(Date.now() - 20 * 60000).toISOString(), notifyQueue: 0 };
+      case 'info': return { sheetUrl: '', version: 13, inboxLast: new Date(Date.now() - 3 * 3600e3).toISOString(), lastBackup: new Date(Date.now() - 2 * 864e5).toISOString(), serverTime: new Date().toISOString(), signal: false, lastWatchdog: new Date(Date.now() - 20 * 60000).toISOString(), notifyQueue: 0 };
       case 'list': return { rows: R.filter(r => r.date.slice(0, 7) === p.month) };
       case 'fixed': return { rows: FIXED };
       case 'items': return { items: ITEMS };
@@ -166,6 +168,7 @@
       case 'confirmInbox': {
         const i = INBOX.findIndex(x => x.id === b.id); if (i < 0) throw new Error('此通知已處理');
         const x = INBOX.splice(i, 1)[0], item = b.item === '@meal' ? mealOf(x.ts) : b.item;
+        if (!(x.amount > 0)) { if (!(Number(b.amount) > 0)) throw new Error('請輸入金額'); x.amount = x.origAmount = Number(b.amount); }
         R.push({ id: x.id, date: b.date || x.date, section: b.section, item, amount: x.amount, remark: b.remark || '', createdAt: new Date().toISOString(), fixedId: '', currency: x.currency, fxRate: 1, origAmount: x.origAmount, trip: '' });
         if ((b.remember === 'auto' || b.remember === 'ask') && !x.suggest.generic) MERCH.push({ merchant: x.merchant.toUpperCase(), section: b.section, item: b.item, remark: b.remark || '', mode: b.remember, count: 0 });
         return { item };

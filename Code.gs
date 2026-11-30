@@ -1,7 +1,7 @@
 /**** 記帳簿 後端：貼到 Google Sheet → 擴充功能 → Apps Script ****/
 // TOKEN 不再寫在程式碼內：請到「專案設定 → 指令碼屬性」新增屬性 TOKEN（值 = 你的密碼）。
 // 之後更新 Code.gs 可直接整份貼上；更換 TOKEN 只需改屬性值，毋須重新部署。
-const API_VERSION = 12;            // 前端用來檢查 Code.gs 是否已更新
+const API_VERSION = 13;            // 前端用來檢查 Code.gs 是否已更新
 const BACKUP_FOLDER = '記帳簿備份'; // Google Drive 備份資料夾名稱
 const BACKUP_KEEP = 8;            // 保留最近 8 份（約 2 個月）
 const REC = 'Records', FIX = 'Fixed', ITEMS = 'Items', SETTINGS = 'Settings', INBOX = 'Inbox', MERCH = 'Merchants';
@@ -257,7 +257,8 @@ function doGet(e) {
     }
     if (p.action === 'inbox') {
       const sh = sheet_(INBOX); if (!sh) return { rows: [] };
-      const rows = sh.getDataRange().getValues().slice(1).filter(r => r[9] === 'pending').slice(-100).map(r => ({
+      const now = Date.now();
+      const rows = sh.getDataRange().getValues().slice(1).filter(r => r[9] === 'pending' || (r[9] === 'wait' && r[1] instanceof Date && now - r[1] > SIGNAL_MINUTES * 60000)).slice(-100).map(r => ({
         id: r[0], ts: r[1] instanceof Date ? r[1].toISOString() : String(r[1]), source: r[2], raw: r[3], merchant: r[4],
         currency: r[5], origAmount: Number(r[6]), amount: Number(r[7]), date: ymd_(r[8]), suggest: JSON.parse(r[11] || '{}')
       }));
@@ -377,11 +378,13 @@ function write_(b) {
       const ib = sheet_(INBOX), row = findRow_(ib, b.id);
       if (!row) throw new Error('找不到此通知');
       const v = ib.getRange(row, 1, 1, INBOX_HEAD.length).getValues()[0];
-      if (v[9] !== 'pending') throw new Error('此通知已處理');
+      if (v[9] !== 'pending' && v[9] !== 'wait') throw new Error('此通知已處理');
       const ts = v[1] instanceof Date ? v[1] : new Date();
       const item = b.item === MEAL ? mealOf_(ts) : b.item;
+      const amt = Number(v[7]) > 0 ? Number(v[7]) : round2_(Number(b.amount)); // 付款訊號（金額待填）
+      if (!(amt > 0)) throw new Error('請輸入金額');
       const recId = addRecord_({ id: v[0], date: b.date || ymd_(v[8]), section: b.section, item: item, remark: b.remark || '',
-        currency: v[5], origAmount: Number(v[6]), amount: Number(v[7]) });
+        currency: v[5] || 'HKD', origAmount: Number(v[7]) > 0 ? Number(v[6]) : amt, amount: amt });
       ib.getRange(row, 10, 1, 2).setValues([['confirmed', recId]]);
       const key = merchKey_(v[4]);
       if ((b.remember === 'auto' || b.remember === 'ask') && !isGeneric_(key)) upsertRule_(key, b.section, b.item, b.remark || '', b.remember);
@@ -514,6 +517,10 @@ const PARSERS = [
 ];
 // 支付平台：通知只顯示平台名稱，無法得知真正商戶，必須逐筆確認，不建立規則
 const GENERIC = /ALIPAY|WECHAT\s*PAY|PAYME|OCTOPUS|八達通|KPAY|TAP\s*&?\s*GO|BOC\s*PAY|轉數快|FPS/i;
+/* 付款訊號（API_VERSION 13）：支付 App 的通知只表示「有付款」，不含金額（例如 WeChat Pay HK「付款憑證」）。
+ * 收到後先記為 wait；SIGNAL_MINUTES 內有同平台的銀行短訊即視為已涵蓋（merged），否則於待確認顯示「金額待填」卡，避免錢包餘額付款漏記 */
+const SIGNALS = [{ re: /WeChat\s*Pay\s*HK.*付款憑證/i, name: 'WeChat Pay', card: /WECHAT|WEIXIN/i }];
+const SIGNAL_MINUTES = 10;
 const DUP_MINUTES = 15; // 不同來源、同一港元金額、15 分鐘內 → 視為可能重複
 
 function merchKey_(m) { return String(m || '').replace(/\.{2,}|…/g, '').replace(/\s+/g, ' ').trim().toUpperCase(); }
@@ -584,8 +591,10 @@ function inbox_(b) {
   if (!text) return { status: 'skip' };
   const ib = ensureSheet_(INBOX, INBOX_HEAD);
   const id = 'ib_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, text, Utilities.Charset.UTF_8)).slice(0, 20);
-  if (findRow_(ib, id)) return { status: 'dup' }; // 同一短訊重送
+  const sig = SIGNALS.find(s => s.re.test(text)); // 付款訊號每次內文相同，不以內文防重複
+  if (!sig && findRow_(ib, id)) return { status: 'dup' }; // 同一短訊重送
   const tsNum = Number(b.ts), ts = tsNum > 1e9 ? new Date(tsNum < 1e11 ? tsNum * 1000 : tsNum) : now;
+  if (sig) return paySignal_(ib, sig, text, ts, String(b.sender || ''));
   const p = parseSms_(text, ts);
   if (!p) { ib.appendRow([id, ts, String(b.sender || ''), text, '', '', '', '', '', 'skip', '', '']); return { status: 'skip' }; }
   const hkd = p.cur === 'HKD' ? p.amt : round2_(p.amt * fxRate_(p.cur));
@@ -610,6 +619,21 @@ function inbox_(b) {
     notify_(`🔔 待確認｜${what}｜${fmt_(ts, 'd/M HH:mm')}${rule ? '' : generic ? '' : '（新商戶）'}${dupOf ? '（可能重複）' : ''}`);
   }
   ib.appendRow([id, ts, p.source, text, p.merchant, p.cur, p.amt, hkd, p.date, status, recId, JSON.stringify(suggest)]);
+  // 銀行短訊到達：同平台、SIGNAL_MINUTES 內的付款訊號（wait）已由此短訊涵蓋 → merged
+  SIGNALS.forEach(s => { if (!s.card.test(p.merchant)) return;
+    v.forEach((r, i) => { if (r[9] === 'wait' && String(r[4]) === s.name && r[1] instanceof Date && Math.abs(r[1] - ts) < SIGNAL_MINUTES * 60000) ib.getRange(i + 2, 10, 1, 2).setValues([['merged', id]]); }); });
+  return { status: status };
+}
+
+function paySignal_(ib, sig, text, ts, sender) {
+  const v = ib.getDataRange().getValues().slice(1), win = SIGNAL_MINUTES * 60000;
+  // 同一通知可能被轉發多次（通知更新）：2 分鐘內同平台的訊號視為重複
+  if (v.some(r => String(r[4]) === sig.name && ['wait', 'pending', 'merged'].indexOf(String(r[9])) >= 0 && r[1] instanceof Date && Math.abs(r[1] - ts) < 120000 && !Number(r[7]))) return { status: 'dup' };
+  const id = 'ib_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, text + '|' + ts.getTime(), Utilities.Charset.UTF_8)).slice(0, 20);
+  const bank = v.find(r => sig.card.test(String(r[4])) && Number(r[7]) > 0 && r[1] instanceof Date && Math.abs(r[1] - ts) < win);
+  const status = bank ? 'merged' : 'wait';
+  ib.appendRow([id, ts, sender || sig.name, text, sig.name, 'HKD', 0, 0, fmt_(ts, 'yyyy-MM-dd'), status, bank ? bank[0] : '',
+    JSON.stringify({ section: '日常', item: '餐飲', remark: '', generic: true, needAmt: true })]);
   return { status: status };
 }
 

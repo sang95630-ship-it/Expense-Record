@@ -360,6 +360,7 @@ select[data-cur]{pointer-events:none}
 #qrBox svg{display:block;width:220px;height:220px;margin:4px auto 14px;background:#fff;border-radius:14px;padding:8px;box-sizing:border-box}
 .sr-more{display:block;width:100%;margin:12px 0 4px}
 .ib-tools{margin-top:12px}
+.ib-need{font-size:14px;font-weight:600;color:var(--warn-ink);background:var(--warn-bg);border-radius:999px;padding:3px 10px;white-space:nowrap}
 .ib-app{display:inline-flex;align-items:center;min-height:36px;margin:2px 0 4px;color:var(--primary);font-size:14px;font-weight:600;text-decoration:none}
 .ib-log{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:13px;padding:8px 0;border-bottom:.5px solid var(--line)}
 .ib-log:last-child{border-bottom:0}
@@ -1155,6 +1156,8 @@ button:active:not(:disabled){transform:scale(.96)}
   const SETTINGS = { 'budget.var': 6500, 'budget.total': 9000 };
   const hh = h => new Date(now.getFullYear(), now.getMonth(), now.getDate(), h, 12).toISOString();
   const INBOX = [
+    { id: 'ibS', ts: hh(20), source: 'WeChat', merchant: 'WeChat Pay', currency: 'HKD', origAmount: 0, amount: 0, date: today,
+      raw: 'WeChat Pay HK: WeChat Pay HK付款憑證', suggest: { section: '日常', item: '餐飲', remark: '', generic: true, needAmt: true } },
     { id: 'ib0', ts: hh(13), source: '信用卡 7708', merchant: 'AlipayHK*P', currency: 'HKD', origAmount: 88, amount: 88, date: today,
       raw: '（示範）信用卡尾數7708於今日在AlipayHK*P消費HKD 88.00。', suggest: { section: '日常', item: '餐飲', remark: '', generic: true } },
     { id: 'ib1', ts: hh(12), source: '信用卡 8166', merchant: 'WECHAT PAY HONG KONG', currency: 'HKD', origAmount: 68.5, amount: 68.5, date: today,
@@ -1169,7 +1172,7 @@ button:active:not(:disabled){transform:scale(.96)}
   const get = p => {
     switch (p.action) {
       case 'splits': return { rows: SPLITS };
-      case 'info': return { sheetUrl: '', version: 12, inboxLast: new Date(Date.now() - 3 * 3600e3).toISOString(), lastBackup: new Date(Date.now() - 2 * 864e5).toISOString(), serverTime: new Date().toISOString(), signal: false, lastWatchdog: new Date(Date.now() - 20 * 60000).toISOString(), notifyQueue: 0 };
+      case 'info': return { sheetUrl: '', version: 13, inboxLast: new Date(Date.now() - 3 * 3600e3).toISOString(), lastBackup: new Date(Date.now() - 2 * 864e5).toISOString(), serverTime: new Date().toISOString(), signal: false, lastWatchdog: new Date(Date.now() - 20 * 60000).toISOString(), notifyQueue: 0 };
       case 'list': return { rows: R.filter(r => r.date.slice(0, 7) === p.month) };
       case 'fixed': return { rows: FIXED };
       case 'items': return { items: ITEMS };
@@ -1233,6 +1236,7 @@ button:active:not(:disabled){transform:scale(.96)}
       case 'confirmInbox': {
         const i = INBOX.findIndex(x => x.id === b.id); if (i < 0) throw new Error('此通知已處理');
         const x = INBOX.splice(i, 1)[0], item = b.item === '@meal' ? mealOf(x.ts) : b.item;
+        if (!(x.amount > 0)) { if (!(Number(b.amount) > 0)) throw new Error('請輸入金額'); x.amount = x.origAmount = Number(b.amount); }
         R.push({ id: x.id, date: b.date || x.date, section: b.section, item, amount: x.amount, remark: b.remark || '', createdAt: new Date().toISOString(), fixedId: '', currency: x.currency, fxRate: 1, origAmount: x.origAmount, trip: '' });
         if ((b.remember === 'auto' || b.remember === 'ask') && !x.suggest.generic) MERCH.push({ merchant: x.merchant.toUpperCase(), section: b.section, item: b.item, remark: b.remark || '', mode: b.remember, count: 0 });
         return { item };
@@ -1519,7 +1523,7 @@ function queueOp(op, r, upd){
   return o;
 }
 let flushing = false, inFlight = null, syncErr = '';
-const API_VERSION = 12; // 與 Code.gs 的 API_VERSION 對應
+const API_VERSION = 13; // 與 Code.gs 的 API_VERSION 對應
 // 同步健康狀態（只存本機）：okAt 最後成功同步時間；err／errAt 最近一次錯誤
 function noteHealth(ok, err){
   const h = lsGet('syncHealth', {});
@@ -2540,6 +2544,7 @@ const itemOpts = (sec, sel) => (sel = sel === MEAL ? '餐飲' : sel, [])
 /* 支付平台的待確認卡：Android 上提供「打開 AlipayHK／WeChat」按鈕，對照 App 內交易紀錄的真正商戶後填寫備註
    （intent:// 只適用於 Android Chrome；未安裝該 App 時不會有反應） */
 // [配對, 套件, 名稱, 深層連結 scheme://路徑]：Chrome 只會打開支援網頁連結（BROWSABLE）的入口，只寫套件名稱會轉到 Play 商店，故須用 App 的 scheme
+const SIG_MIN = 10; // 與 Code.gs SIGNAL_MINUTES 相同
 const PAY_APPS = [[/ALIPAY/i, 'hk.alipay.wallet', 'AlipayHK', 'alipayhk', 'platformapi/startapp'], [/WECHAT|WEIXIN/i, 'com.tencent.mm', 'WeChat', 'weixin', '']];
 function payAppLink(merchant){
   if (!/Android/i.test(navigator.userAgent)) return '';
@@ -2552,7 +2557,7 @@ async function renderInbox(){
   box.innerHTML = rows.length ? rows.map(r => {
     const sg = r.suggest || {}, sec = ORDER.includes(sg.section) ? sg.section : '日常';
     const t = new Date(r.ts), time = isNaN(t) ? '' : `${pad(t.getHours())}:${pad(t.getMinutes())}`;
-    const amt = r.currency !== 'HKD' ? `${curMoney(r.origAmount, r.currency)}<small class="muted" style="display:block;font-weight:400;font-size:12px">≈ ${money(r.amount)}</small>` : money(r.amount);
+    const amt = sg.needAmt ? '<span class="ib-need">金額待填</span>' : r.currency !== 'HKD' ? `${curMoney(r.origAmount, r.currency)}<small class="muted" style="display:block;font-weight:400;font-size:12px">≈ ${money(r.amount)}</small>` : money(r.amount);
     return `<div class="card ib-card" data-ib="${esc(r.id)}">
       <div class="ib-head"><b>${esc(r.merchant)}</b><span class="amt">${amt}</span></div>
       <div class="sub muted small">${dateLabel(r.date)} ${time}，${esc(r.source)}${sg.generic ? '，支付平台' : sg.rule ? '' : '，新商戶'}</div>
@@ -2561,6 +2566,8 @@ async function renderInbox(){
         <label class="field">類別<select class="text-in" data-f="section">${ORDER.map(s => `<option${s === sec ? ' selected' : ''}>${s}</option>`).join('')}</select></label>
         <label class="field">項目<select class="text-in" data-f="item">${itemOpts(sec, sg.item || (sec === '日常' ? '餐飲' : ''))}</select></label>
       </div>
+      ${sg.needAmt ? `<p class="ib-note">💡 收到 ${esc(r.merchant)} 付款通知，但 ${SIG_MIN} 分鐘內沒有銀行短訊，可能是錢包餘額付款。請填上金額。</p>
+      <label class="field">金額（HK$）<input class="text-in" data-f="amount" type="text" inputmode="decimal" placeholder="0" autocomplete="off"></label>` : ''}
       <label class="field">備註<input class="text-in" data-f="remark" type="text" value="${esc(sg.remark || '')}" placeholder="例如店名" autocomplete="off"></label>
       ${sg.generic ? payAppLink(r.merchant) : ''}
       ${sg.generic ? '' : `<label class="field">以後「${esc(r.merchant)}」<select class="text-in" data-f="remember">
@@ -2575,10 +2582,14 @@ $('#ibBody').addEventListener('change', e => {
   if (e.target.dataset.f !== 'section') return;
   const card = e.target.closest('[data-ib]'); card.querySelector('[data-f="item"]').innerHTML = itemOpts(e.target.value, e.target.value === '日常' ? '餐飲' : '');
 });
+$('#ibBody').addEventListener('input', e => { if (e.target.matches('[data-f="amount"]')) fmtAmountInput(e.target); });
 $('#ibBody').addEventListener('click', async e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
   const card = b.closest('[data-ib]'), id = card.dataset.ib, r = S.inbox.find(x => x.id === id);
   const f = k => card.querySelector(`[data-f="${k}"]`)?.value ?? '';
+  const need = !!r.suggest?.needAmt, amtIn = need ? round2(num(f('amount'))) : 0;
+  if (need && b.dataset.act !== 'skip' && !(amtIn > 0)){ toast('請先填上金額'); card.querySelector('[data-f="amount"]')?.focus(); return; }
+  if (need) r.amount = r.origAmount = amtIn;
   if (b.dataset.act === 'split'){ // 轉為分帳：只記錄我的份額，通知於儲存後標記為已處理
     const item = f('item') === MEAL ? mealOfTs(r.ts) : f('item');
     return spFrom({ date:r.date, currency:r.currency, fxRate:r.currency !== 'HKD' && r.origAmount ? r.amount / r.origAmount : 1, amt:r.currency !== 'HKD' ? r.origAmount : r.amount,
@@ -2587,7 +2598,7 @@ $('#ibBody').addEventListener('click', async e => {
   b.disabled = true;
   try {
     if (b.dataset.act === 'ok'){
-      const j = await post({action:'confirmInbox', id, section:f('section'), item:f('item'), remark:f('remark').trim(), remember:f('remember')});
+      const j = await post({action:'confirmInbox', id, section:f('section'), item:f('item'), remark:f('remark').trim(), remember:f('remember'), ...(need ? { amount:amtIn } : {})});
       delete S.cache[r.date.slice(0,7)]; dropSummary(); learnRemarks([{id, section:f('section'), item:j.item, remark:f('remark').trim(), createdAt:new Date().toISOString()}]);
       toast(`已入帳：${j.item} ${r.currency !== 'HKD' ? curMoney(r.origAmount, r.currency) : money(r.amount)}`);
     } else {
@@ -2611,7 +2622,7 @@ async function renderRules(){
   } catch(e){ box.innerHTML = `<p class="muted small">${esc(errMsg(e))}</p>`; }
 }
 // 手動貼上短訊：送到與轉發器相同的 action=inbox
-const IB_ST = { pending:'已加入待確認', auto:'已自動入帳', ignored:'已按規則略過', skip:'未能辨認此短訊格式', dup:'此短訊之前已收過' };
+const IB_ST = { wait:'已收到付款訊號，10 分鐘內沒有銀行短訊便會列入待確認', merged:'付款訊號已由銀行短訊涵蓋', pending:'已加入待確認', auto:'已自動入帳', ignored:'已按規則略過', skip:'未能辨認此短訊格式', dup:'此短訊之前已收過' };
 $('#ibPasteGo').addEventListener('click', async () => {
   const tx = $('#ibPasteTx').value.trim(); if (!tx) return toast('請先貼上短訊內容');
   const btn = $('#ibPasteGo'); btn.disabled = true;
@@ -2626,7 +2637,7 @@ $('#ibPasteGo').addEventListener('click', async () => {
 });
 // 最近收到的通知（任何狀態）：檢查轉發器有否送到、伺服器能否辨認
 let ibLogLoaded = false;
-const IB_LBL = { pending:['待確認',''], auto:['已入帳','ok'], confirmed:['已確認','ok'], dismissed:['已略過',''], ignored:['規則略過',''], skip:['未能辨認','skip'], split:['已分帳','ok'] };
+const IB_LBL = { wait:['等待銀行短訊',''], merged:['已由短訊涵蓋','ok'], pending:['待確認',''], auto:['已入帳','ok'], confirmed:['已確認','ok'], dismissed:['已略過',''], ignored:['規則略過',''], skip:['未能辨認','skip'], split:['已分帳','ok'] };
 async function renderIbLog(){
   if (ibLogLoaded) return; const box = $('#ibLogBody');
   try {

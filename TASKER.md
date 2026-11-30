@@ -63,6 +63,27 @@ Task 與方案 A 相同，只是第 1 步改為：
 
 如果內文不完整，可改用 `%antext`。另外，部分短訊 App 會把多條短訊合併成一則通知，所以**方案 A 較可靠**。
 
+## 四之二、方案 C：WeChat Pay 付款訊號（防止錢包餘額付款漏記）
+
+WeChat Pay HK 付款後，微信會彈出「服務帳號｜WeChat Pay HK: WeChat Pay HK付款憑證」通知。這則通知**沒有金額**，但可以告訴記帳簿「剛剛有一筆付款」：
+- 10 分鐘內收到對應的信用卡短訊（WECHAT PAY）→ 自動視為同一筆，不會多出卡片
+- 10 分鐘內沒有短訊（即用錢包餘額付款）→ 待確認出現「WeChat Pay｜金額待填」卡，填上金額即可入帳
+
+**PROFILES → ＋ → Event → UI → Notification**
+- Owner Application：`WeChat`
+- Title：`服務帳號`
+- Text：`*付款憑證*`
+
+**新增 Task，命名為「付款訊號轉發」**（與「記帳轉發」相同，只改第 1 步及 Body）：
+1. **Variable Set**：Name `%body`，To `%evtprm3`（通知內文）
+2. **Variable Convert**：`%body` → `URL Encode`
+3. **HTTP Request**：與方案 A 相同，Body 改為：
+   ```
+   action=inbox&token=%EXP_TOKEN&text=%body&sender=WeChat&ts=%TIMES
+   ```
+
+需要 Code.gs 版本 13。
+
 ## 五、測試
 
 1. 在 Task 編輯畫面按 ▶ 執行一次。因為沒有短訊內容，伺服器會回覆 `skip`，這是正常的，代表連線成功。

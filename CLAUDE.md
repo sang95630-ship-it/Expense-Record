@@ -99,7 +99,7 @@
 
 ## 體驗版（demo.html）
 - 供分享給他人一次性體驗的單一 HTML：`python3 tools/build_demo.py` 由 index.html（新設計）產生 `demo.html`；經典版體驗檔可用 `python3 tools/build_demo.py classic.html classic-demo.html`（未納入 repo）
-- `tools/demo-mock.js`：頁內模擬伺服器（攔截 fetch，實作所有 GET／POST action）＋虛構示範數據（近 6 個月紀錄、5 個固定項目、東京旅程、3 筆待確認（含 AlipayHK））；匯率用固定值
+- `tools/demo-mock.js`：頁內模擬伺服器（攔截 fetch，實作所有 GET／POST action）＋虛構示範數據（近 6 個月紀錄、5 個固定項目、東京旅程、4 筆待確認（含 AlipayHK 及 WeChat Pay 金額待填））；匯率用固定值
 - 以記憶體取代 localStorage／sessionStorage：不會讀寫正式版的設定、TOKEN 或佇列（即使在同一網域開啟），重新整理即重設
 - 移除 PWA（manifest、圖示、Service Worker），隱藏 Details、連結表單、首次設定步驟及同步狀態；頁頂顯示體驗版說明
 
@@ -121,6 +121,7 @@
 - GET `action=inbox` → 待確認列表；`action=merchants` → 規則；`action=trips` → 旅程及統計
 - GET `action=settings` → `{settings}`；`action=summary&from&to` → `{months:{ym:{類別:金額, _n}}}`；`action=search&q&from[&f]` → `{rows（最近 300 筆）, count, total[, filtered]}`（`f`＝JSON 篩選標籤，API_VERSION 10）
 - GET `action=inboxLog` → 最近 15 則轉發（任何狀態，API_VERSION 12）；`info` 另回傳 `inboxLast`
+- 付款訊號（API_VERSION 13）：`action=inbox` 收到 `SIGNALS` 內的支付 App 通知（WeChat Pay HK「付款憑證」，無金額）→ `paySignal_()` 記為 `wait`（id 含時間戳；2 分鐘內重複轉發視為 dup）；`SIGNAL_MINUTES`（10）內有同平台銀行短訊（無論先後）即 `merged`，否則 GET `inbox` 以「金額待填」卡（`suggest.needAmt`）顯示；`confirmInbox` 可帶 `amount`；Inbox Status 新增 wait／merged；Tasker 方案 C 見 `TASKER.md`
 - GET `action=export&from&to` → `{rows}`（全部欄位，API_VERSION 11）；`action=info&fresh=1` 清除伺服器快取
 - GET `action=list&month=yyyy-MM` → `{rows}`（含 `splitId`）；`action=splits` → `{rows}`
 - GET `action=fixed` → `{rows}`
@@ -148,7 +149,7 @@
   - 2026-11-26 更新：用家以 AlipayHK 付款（餐飲）後**沒有系統通知**，付款紀錄只在 App 內信箱。待用家檢查 AlipayHK App 內「通知設定」及 Android 通知權限；如確實沒有推送，通知方案不可行，改為建議 AlipayHK 預設以信用卡（例如安信）付款，令每筆都有銀行短訊入「待確認」（只缺真正商戶名稱，須手動填備註）；錢包餘額付款仍須手動記帳
   - 2026-11-27 更新：AlipayHK App 內「通知 → 交易通知」有完整紀錄（商戶全名，例如 `Prime Wisdom Development Limited`、`RICEY CATERING`；「付款成功」、HKD 金額、付款方式 `UNIONPAY CARD ****7708`；亦有「退款已到賬」）；同一筆 HK$725 對應安信短訊「AlipayHK*P」。待用家於該頁右上「設定」開啟交易通知推送，再提供系統通知樣本（通知欄截圖或 Tasker `%evtprm2`／`%evtprm3`）；解析目標：商戶＋金額＋卡尾號，與銀行短訊按金額＋卡尾號 10 分鐘內合併；退款通知可考慮自動沖銷
   - 2026-11-27：Android 通知已允許（類別「支付寶通知」「AlipayHK」均開）；App 內「通知 → 設定」只有「清除全部通知」及「暫未有訂閱通知」，沒有交易推送開關。待用家實際付款測試是否彈出系統通知；如無，後備方案為待確認卡（AlipayHK 類）加「打開 AlipayHK」按鈕（Android intent，套件 `hk.alipay.wallet` 已由 Play 商店確認；只寫套件會轉到 Play 商店，改用 scheme `alipayhk://platformapi/startapp`，2026-11-27 用家實測可直接打開 AlipayHK）以便對照後手動填商戶；✅ 已加入（`payAppLink`／`PAY_APPS`，亦支援 WeChat `com.tencent.mm`，只在 Android 顯示）
-  - 2026-11-30：WeChat Pay HK 付款後有系統通知，但只有標題「服務帳號」＋內文「WeChat Pay HK: WeChat Pay HK付款憑證」，**不含金額及商戶**（待用家確認展開後有否更多內容）。可用作「有付款發生」的訊號：10 分鐘內沒有對應銀行短訊（即錢包餘額付款）時，建立「WeChat Pay 付款（金額待填）」待確認卡，避免漏記；商戶仍需按「打開 WeChat」查看。同日 Tasker 通知顯示「No active profiles (2 of 2 enabled)」＝ Tasker 常駐運作中
+  - 2026-11-30：WeChat Pay HK 付款後有系統通知，但只有標題「服務帳號」＋內文「WeChat Pay HK: WeChat Pay HK付款憑證」，**不含金額及商戶**（待用家確認展開後有否更多內容）。可用作「有付款發生」的訊號：10 分鐘內沒有對應銀行短訊（即錢包餘額付款）時，建立「WeChat Pay 付款（金額待填）」待確認卡，避免漏記；商戶仍需按「打開 WeChat」查看。✅ 已實作（API_VERSION 13，Tasker 方案 C）同日 Tasker 通知顯示「No active profiles (2 of 2 enabled)」＝ Tasker 常駐運作中
   - 已知：OPPO Find X8 Ultra（ColorOS）會殺 Tasker，26/11 21:01 安信短訊因此漏收；已提供設定步驟（關「自動最佳化權限授權」、自動啟動、多工鎖定、關「休眠待機最佳化」、Tasker Run In Foreground）
 - 每次與用家對話開始時，如此項仍未解決，簡短提醒一次
 
