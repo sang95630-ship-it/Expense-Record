@@ -59,6 +59,8 @@
 | + | 搜尋載入更多（E）：`search` 加 `off`（每次 300 筆）及 `more`；結果底「載入更多（尚有 N 筆）」接續 | ✅ |
 | + | 在另一部裝置登入（F）：設定頁「顯示 QR code」（`qrcode.min.js`，qrcode-generator 2.0.4 MIT，按需載入，1 分鐘自動隱藏）／「複製連結」，連結為 `./#setup=<base64url({u,t})>`；打開時以 `ask()` 確認後自動填入並測試，網址列的 # 部分立即移除；體驗版隱藏 | ✅ |
 | + | 匯出 CSV（G）：設定頁「本月／今年／近 12 個月／全部」→ GET `action=export&from&to`（按日期排序全部紀錄）→ UTF-8 BOM CSV（日期、類別、項目、金額(HKD)、幣種、原幣金額、匯率、備註、旅程、固定項目、分帳、ID），以 `'` 前綴防公式注入；未同步紀錄不包括 | ✅ |
+| + | 待確認樂觀處理：按「確認入帳」／「略過」即時移除卡片（淡出收起）並提示，寫入 localStorage `ibQueue`（`ibQueue()`），由 `flushQ` 於新增及修改佇列之後送出；離線保留重試，伺服器拒絕（如已處理）即放棄並提示；未送出的確認以 pending 紀錄顯示於支出明細（`monthRows`）；`loadInbox`／`applyInbox` 隱藏佇列中的通知；`pendingN()` 包括此佇列 | ✅ |
+| + | 啟動合併請求（API_VERSION 14）：GET `action=boot` 一次取回 items／settings／inbox／trips／splits／fixed（Code.gs `boot_()` 逐項呼叫 `get_()`，個別出錯回 `{error}`）；前端 `boot()` 以 `applyItems`／`applySettings`／`applyInbox`／`applyTrips`／`applySplits` 套用，失敗部分或舊版伺服器改回逐個讀取；1.5 秒預載待 boot 完成後才開始 | ✅ |
 | + | 效能記錄（設定頁「效能」卡）：每個請求的次數、中位及最慢時間、伺服器處理時間（Code.gs 回傳 `ms`）、快取命中次數；最近 300 筆存於 localStorage `perfLog` | ✅ |
 | + | 標題列右上角「同步」按鈕：送出本機佇列 → 清快取 → 重新讀取 Sheet；同步中圖示旋轉 | ✅ |
 | + | 同步健康狀態（設定頁）：待同步筆數、最後成功同步（localStorage `syncHealth`）、最近錯誤、伺服器版本（`API_VERSION`，前後端須一致）、最後備份時間 | ✅ |
@@ -123,6 +125,7 @@
 - GET `action=settings` → `{settings}`；`action=summary&from&to` → `{months:{ym:{類別:金額, _n}}}`；`action=search&q&from[&f]` → `{rows（最近 300 筆）, count, total[, filtered]}`（`f`＝JSON 篩選標籤，API_VERSION 10）
 - GET `action=inboxLog` → 最近 15 則轉發（任何狀態，API_VERSION 12）；`info` 另回傳 `inboxLast`
 - 付款訊號（API_VERSION 13）：`action=inbox` 收到 `SIGNALS` 內的支付 App 通知（WeChat Pay HK「付款憑證」，無金額）→ `paySignal_()` 記為 `wait`（id 含時間戳；2 分鐘內重複轉發視為 dup）；`SIGNAL_MINUTES`（10）內有同平台銀行短訊（無論先後）即 `merged`，否則 GET `inbox` 以「金額待填」卡（`suggest.needAmt`）顯示；`confirmInbox` 可帶 `amount`；Inbox Status 新增 wait／merged；Tasker 方案 C 見 `TASKER.md`
+- GET `action=boot` → `{items:{items}, settings:{settings}, inbox:{rows}, trips:{trips}, splits:{rows}, fixed:{rows}, version}`（API_VERSION 14）
 - GET `action=export&from&to` → `{rows}`（全部欄位，API_VERSION 11）；`action=info&fresh=1` 清除伺服器快取
 - GET `action=list&month=yyyy-MM` → `{rows}`（含 `splitId`）；`action=splits` → `{rows}`
 - GET `action=fixed` → `{rows}`

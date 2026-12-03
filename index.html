@@ -1310,7 +1310,9 @@ async function loadMonth(ym){
   const j = await get({action:'list', month:ym}); j.rows = normRows(j.rows); learnRemarks(j.rows); return (S.cache[ym] = applyOps(j.rows, ym));
 }
 // 伺服器資料 + 本機未同步紀錄（待同步者標示 pending）
-async function monthRows(ym){ const rows = await loadMonth(ym); return [...rows, ...getQ().filter(r => r.date.slice(0,7) === ym).map(r => ({...r, pending:true}))]; }
+async function monthRows(ym){ const rows = await loadMonth(ym);
+  return [...rows, ...getQ().filter(r => r.date.slice(0,7) === ym).map(r => ({...r, pending:true})),
+    ...getIbQ().filter(x => x.rec && x.rec.date.slice(0,7) === ym && !rows.some(r => r.id === x.id)).map(x => ({...x.rec, pending:true}))]; }
 async function loadFixed(){
   if (S.fixed) { perfHit('fixed', 'mem'); return S.fixed; }
   if (DC.fixed) {
@@ -1329,7 +1331,11 @@ const setQ = q => { localStorage.setItem('expenseQueue', JSON.stringify(q)); upd
    即時套用到畫面（applyOps），背景與新增佇列一同送出；同一紀錄只保留最後一個操作 */
 const getOps = () => lsGet('opQueue', []);
 const setOps = q => { lsSet('opQueue', q); updateSync(); };
-const pendingN = () => getQ().length + getOps().length;
+/* 待確認通知的確認／略過佇列（localStorage ibQueue）：[{id, m（商戶）, body（POST 內容）, rec（確認入帳時的預覽紀錄）}]
+   按下即從畫面移除，背景與新增佇列一同送出；伺服器拒絕（例如已處理）即放棄並提示 */
+const getIbQ = () => lsGet('ibQueue', []);
+const setIbQ = q => { lsSet('ibQueue', q); updateSync(); };
+const pendingN = () => getQ().length + getOps().length + getIbQ().length;
 function applyOps(rows, ym){
   const ops = getOps(); if (!ops.length || !rows) return rows;
   const ids = new Set(ops.map(o => o.id)), out = rows.filter(x => !ids.has(x.id));
@@ -1348,7 +1354,7 @@ function queueOp(op, r, upd){
   return o;
 }
 let flushing = false, inFlight = null, syncErr = '';
-const API_VERSION = 13; // 與 Code.gs 的 API_VERSION 對應
+const API_VERSION = 14; // 與 Code.gs 的 API_VERSION 對應
 // 同步健康狀態（只存本機）：okAt 最後成功同步時間；err／errAt 最近一次錯誤
 function noteHealth(ok, err){
   const h = lsGet('syncHealth', {});
@@ -1396,6 +1402,17 @@ async function flushQ(){
       if (cur && JSON.stringify(cur) === JSON.stringify(o)) setOps(getOps().filter(x => x.id !== o.id)); // 送出期間未再被修改才移除
       synced++; noteHealth(true); dropSummary();
       o.yms.forEach(ym => { if (S.cache[ym]){ S.cache[ym] = applyOps(S.cache[ym].map(x => { if (x.id !== o.id) return x; const y = {...x}; delete y.pending; return y; }), ym); persistMonth(ym); } });
+    }
+    let q; // 待確認通知：確認入帳／略過
+    while (!syncErr && (q = getIbQ()[0])){
+      inFlight = q.id;
+      try { await post(q.body); }
+      catch(e){
+        if (e.message === 'unauthorized' || e instanceof TypeError){ syncErr = e.message === 'unauthorized' ? '密碼錯誤' : '離線'; noteHealth(false, syncErr); break; }
+        toast(`未能處理「${q.m}」通知：${e.message}`, 4500); noteHealth(false, e.message); ibAt = 0;
+      }
+      setIbQ(getIbQ().filter(x => x.id !== q.id)); synced++; noteHealth(true);
+      if (q.rec){ delete S.cache[q.rec.date.slice(0,7)]; dropSummary(); }
     }
   } finally { inFlight = null; flushing = false; updateSync(); }
   if (synced && S.page !== 'input') refresh();
@@ -2355,11 +2372,15 @@ const MEAL = '@meal';
 let ibAt = 0;
 async function loadInbox(force){
   if (!cfg.url || (!force && Date.now() - ibAt < 60000 && S.inbox)) return S.inbox || [];
-  try { const j = await get({action:'inbox'}); S.inbox = j.rows || []; ibAt = Date.now(); } catch(e){ S.inbox = S.inbox || []; }
-  const n = S.inbox.length;
+  try { const j = await get({action:'inbox'}); applyInbox(j.rows); } catch(e){ S.inbox = S.inbox || []; ibBadge(); }
+  return S.inbox;
+}
+// 已按確認／略過但未送出的通知不再顯示
+function applyInbox(rows){ const q = new Set(getIbQ().map(x => x.id)); S.inbox = (rows || []).filter(r => !q.has(r.id)); ibAt = Date.now(); ibBadge(); }
+function ibBadge(){
+  const n = (S.inbox || []).length;
   $('#ibBadge').hidden = !n; $('#ibBadge').textContent = n;
   $('#ibBell').hidden = !n; $('#ibBellN').textContent = n > 99 ? '99+' : n; $('#ibBell').setAttribute('aria-label', `${n} 筆消費通知待確認`);
-  return S.inbox;
 }
 $('#ibBell').addEventListener('click', () => go('inbox'));
 const itemOpts = (sec, sel) => (sel = sel === MEAL ? '餐飲' : sel, [])
@@ -2420,21 +2441,25 @@ $('#ibBody').addEventListener('click', async e => {
     return spFrom({ date:r.date, currency:r.currency, fxRate:r.currency !== 'HKD' && r.origAmount ? r.amount / r.origAmount : 1, amt:r.currency !== 'HKD' ? r.origAmount : r.amount,
       desc:f('remark').trim(), name:f('remark').trim() || r.merchant, sec:f('section'), item, src:{ inbox:r.id, what:`「${r.merchant}」通知` } });
   }
-  b.disabled = true;
-  try {
-    if (b.dataset.act === 'ok'){
-      const j = await post({action:'confirmInbox', id, section:f('section'), item:f('item'), remark:f('remark').trim(), remember:f('remember'), ...(need ? { amount:amtIn } : {})});
-      delete S.cache[r.date.slice(0,7)]; dropSummary(); learnRemarks([{id, section:f('section'), item:j.item, remark:f('remark').trim(), createdAt:new Date().toISOString()}]);
-      toast(`已入帳：${j.item} ${r.currency !== 'HKD' ? curMoney(r.origAmount, r.currency) : money(r.amount)}`);
-    } else {
-      const ign = !r.suggest?.generic && await ask(`以後也略過「${r.merchant}」？`, { sub:'例如已由固定項目入帳的電話費。', yes:'以後也略過', no:'只略過這次' });
-      await post({action:'dismissInbox', id, remember: ign ? 'ignore' : ''});
-      toast(ign ? '已略過，並記住此商戶' : '已略過');
-    }
-    S.inbox = S.inbox.filter(x => x.id !== id); ibAt = 0;
-    card.remove(); await loadInbox(true); if (!S.inbox.length) renderInbox(); else renderRules();
-  } catch(err){ toast(errMsg(err)); b.disabled = false; }
+  // 樂觀處理：即時移除卡片並提示，背景經 flushQ 送出（失敗保留重試；伺服器拒絕即提示）
+  if (b.dataset.act === 'ok'){
+    const sec = f('section'), item = f('item') === MEAL ? mealOfTs(r.ts) : f('item'), remark = f('remark').trim(), now = new Date().toISOString();
+    ibQueue({ id, m:r.merchant, body:{action:'confirmInbox', id, section:sec, item:f('item'), remark, remember:f('remember'), ...(need ? { amount:amtIn } : {})},
+      rec:{ id, date:r.date, section:sec, item, amount:r.amount, remark, currency:r.currency || 'HKD', origAmount:r.origAmount,
+        fxRate:r.currency !== 'HKD' && r.origAmount ? r.amount / r.origAmount : 1, trip:'', fixedId:'', createdAt:now } });
+    learnRemarks([{id, section:sec, item, remark, createdAt:now}]);
+    toast(`已入帳：${item} ${r.currency !== 'HKD' ? curMoney(r.origAmount, r.currency) : money(r.amount)}`);
+  } else {
+    const ign = !r.suggest?.generic && await ask(`以後也略過「${r.merchant}」？`, { sub:'例如已由固定項目入帳的電話費。', yes:'以後也略過', no:'只略過這次' });
+    ibQueue({ id, m:r.merchant, body:{action:'dismissInbox', id, remember: ign ? 'ignore' : ''} });
+    toast(ign ? '已略過，並記住此商戶' : '已略過');
+  }
+  S.inbox = S.inbox.filter(x => x.id !== id); ibBadge();
+  const h = card.offsetHeight; card.style.cssText = `height:${h}px;overflow:hidden;transition:opacity .18s,height .26s .1s,margin .26s .1s,padding .26s .1s`;
+  requestAnimationFrame(() => { card.style.opacity = '0'; card.style.height = '0px'; card.style.margin = '0'; card.style.paddingTop = card.style.paddingBottom = '0'; });
+  setTimeout(() => { card.remove(); if (!S.inbox.length) $('#ibBody').innerHTML = '<div class="card"><p class="muted">沒有待確認的消費通知。</p></div>'; }, 400);
 });
+function ibQueue(x){ setIbQ([...getIbQ().filter(y => y.id !== x.id), x]); flushQ(); }
 async function renderRules(){
   const box = $('#ruleBody');
   try {
@@ -2509,9 +2534,8 @@ $('#tripSel').addEventListener('change', e => {
   S.trip = e.target.value; S.tripTouched = true;
   const c = tripObj(S.trip)?.currency; if (c) setCur(c);
 });
-function syncTrips(){
-  return get({action:'trips'}).then(j => { S.trips = j.trips || []; lsSet('tripsCfg', S.trips.map(({name,start,end,currency}) => ({name,start,end,currency}))); renderTripRow(); return S.trips; }).catch(() => S.trips);
-}
+function syncTrips(){ return get({action:'trips'}).then(j => applyTrips(j.trips)).catch(() => S.trips); }
+function applyTrips(trips){ S.trips = trips || []; lsSet('tripsCfg', S.trips.map(({name,start,end,currency}) => ({name,start,end,currency}))); renderTripRow(); return S.trips; }
 function tfReset(t){
   S.tfOld = t ? t.name : '';
   $('#tfTitle').textContent = t ? `修改旅程：${t.name}` : '新增旅程';
@@ -2674,12 +2698,27 @@ setInterval(flushSplits, 30000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) flushSplits(); });
 window.addEventListener('online', flushSplits);
 async function syncSplits(){
-  try {
-    const j = await get({action:'splits'}), pend = spPend();
-    S.splits = j.rows.filter(r => !pend[r.id]).concat(Object.values(pend).filter(x => !x.del).map(x => x.split)).sort(spSort);
-    lsSet('splitsCfg', S.splits); S.spLoaded = true;
-  } catch(e){}
+  try { applySplits((await get({action:'splits'})).rows); } catch(e){}
   return S.splits;
+}
+function applySplits(rows){
+  const pend = spPend();
+  S.splits = (rows || []).filter(r => !pend[r.id]).concat(Object.values(pend).filter(x => !x.del).map(x => x.split)).sort(spSort);
+  lsSet('splitsCfg', S.splits); S.spLoaded = true;
+}
+/* 啟動時合併請求（API_VERSION 14）：快選項目、預算設定、待確認、旅程、分帳、固定項目一次取回，
+   避免冷啟動時多個請求同時排隊；舊版伺服器或個別部分失敗時改回逐個讀取 */
+async function boot(){
+  let j = {};
+  try { j = await get({action:'boot'}); } catch(e){}
+  const ok = k => j[k] && !j[k].error;
+  ok('items') ? applyItems(j.items.items) : syncItems();
+  ok('settings') ? applySettings(j.settings.settings) : syncSettings();
+  ok('inbox') ? applyInbox(j.inbox.rows) : loadInbox(true);
+  ok('trips') ? applyTrips(j.trips.trips) : syncTrips();
+  if (ok('splits')){ applySplits(j.splits.rows); if (S.page === 'splits' && !S.spEdit) renderSplits(); } else syncSplits();
+  if (ok('fixed')){ S.fixed = j.fixed.rows; DC.fixed = { at:Date.now(), rows:S.fixed }; dcSave(); revalDone.add('fixed'); if (S.page === 'expense') refresh(); }
+  if (S.page === 'inbox') renderInbox();
 }
 const spNorm = sp => { sp.data = sp.data || {}; sp.data.people = sp.data.people || [ME]; sp.data.done = sp.data.done || {};
   (sp.data.expenses = sp.data.expenses || []).forEach(e => { e.inc = e.inc || {}; e.w = e.w || {}; e.x = e.x || {}; }); return sp; };
@@ -3172,12 +3211,11 @@ $('#itReset').addEventListener('click', async () => {
   try { await saveItems([]); toast(`已還原「${IT.sec}」預設項目`); } catch(e){ toast(errMsg(e)); }
 });
 // 啟動時於背景讀取伺服器上的自訂項目
-function syncItems(){
-  get({action:'items'}).then(j => {
-    const items = j.items || {}; lsSet('itemsCfg', items);
-    const n = buildSections(items);
-    if (JSON.stringify(n) !== JSON.stringify(SECTIONS)){ SECTIONS = n; renderTabs(); if (S.page === 'settings') itLoad(IT.sec); }
-  }).catch(() => {});
+function syncItems(){ get({action:'items'}).then(j => applyItems(j.items)).catch(() => {}); }
+function applyItems(items){
+  items = items || {}; lsSet('itemsCfg', items);
+  const n = buildSections(items);
+  if (JSON.stringify(n) !== JSON.stringify(SECTIONS)){ SECTIONS = n; renderTabs(); if (S.page === 'settings') itLoad(IT.sec); }
 }
 
 /* ---------- 外觀：自動（跟隨系統）→ 淺色 → 深色 ---------- */
@@ -3269,12 +3307,11 @@ $('#spPeopleSave').addEventListener('click', async () => {
   catch(e){ toast(errMsg(e)); }
   btn.disabled = false;
 });
-function syncSettings(){
-  get({action:'settings'}).then(j => { S.settings = j.settings || {}; lsSet('settingsCfg', S.settings); if (S.page === 'expense') renderExpense(); }).catch(() => {});
-}
+function syncSettings(){ get({action:'settings'}).then(j => applySettings(j.settings)).catch(() => {}); }
+function applySettings(s){ S.settings = s || {}; lsSet('settingsCfg', S.settings); if (S.page === 'expense') renderExpense(); }
 
 /* ---------- 效能卡（設定頁） ---------- */
-const PERF_LABEL = { list:'每月紀錄', fixed:'固定項目', summary:'趨勢數據', settings:'預算設定', items:'快選項目', inbox:'待確認', trips:'旅程', info:'伺服器資訊', search:'搜尋', merchants:'商戶規則' };
+const PERF_LABEL = { boot:'啟動（合併）', list:'每月紀錄', fixed:'固定項目', summary:'趨勢數據', settings:'預算設定', items:'快選項目', inbox:'待確認', trips:'旅程', info:'伺服器資訊', search:'搜尋', merchants:'商戶規則' };
 const median = a => { const b = [...a].sort((x,y) => x-y); return b.length ? b[Math.floor((b.length-1)/2)] : 0; };
 function renderPerf(){
   const box = $('#perfBox'), by = {};
@@ -3483,10 +3520,10 @@ setTimeout(() => { if ($('#remark').value && !cleanRemark()) $('#remark').value 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('./sw.js').catch(() => {});
 if (!cfg.url) go('settings'); else {
   if (!applyLaunchParams()) go('input');
-  flushQ(); flushSplits(); syncItems(); syncSettings(); loadInbox(true); syncTrips();
+  flushQ(); flushSplits(); const booted = boot();
   // 閒置時預載上兩個月（分析頁預設及環比用），同時累積常用備註
   // 預先載入：分析頁（上月及前月）、支出概覽的固定項目、趨勢數據；大多由本機快取即時取得，背景再更新
-  setTimeout(() => { const m = todayStr().slice(0,7); [1,2].forEach(k => loadMonth(shiftYm(m,-k)).catch(() => {})); loadFixed().catch(() => {}); loadSummary().catch(() => {}); syncSplits(); }, 1500);
+  setTimeout(() => booted.finally(() => { const m = todayStr().slice(0,7); [1,2].forEach(k => loadMonth(shiftYm(m,-k)).catch(() => {})); loadFixed().catch(() => {}); loadSummary().catch(() => {}); }), 1500);
 }
 </script>
 

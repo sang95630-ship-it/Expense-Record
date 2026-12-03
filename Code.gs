@@ -1,7 +1,7 @@
 /**** 記帳簿 後端：貼到 Google Sheet → 擴充功能 → Apps Script ****/
 // TOKEN 不再寫在程式碼內：請到「專案設定 → 指令碼屬性」新增屬性 TOKEN（值 = 你的密碼）。
 // 之後更新 Code.gs 可直接整份貼上；更換 TOKEN 只需改屬性值，毋須重新部署。
-const API_VERSION = 13;            // 前端用來檢查 Code.gs 是否已更新
+const API_VERSION = 14;            // 前端用來檢查 Code.gs 是否已更新
 const BACKUP_FOLDER = '記帳簿備份'; // Google Drive 備份資料夾名稱
 const BACKUP_KEEP = 8;            // 保留最近 8 份（約 2 個月）
 const REC = 'Records', FIX = 'Fixed', ITEMS = 'Items', SETTINGS = 'Settings', INBOX = 'Inbox', MERCH = 'Merchants';
@@ -232,7 +232,21 @@ function watchdog() {
 
 function doGet(e) {
   const p = e.parameter;
-  return handle_(p, () => {
+  return handle_(p, () => p.action === 'boot' ? boot_() : get_(p));
+}
+
+/* 啟動時合併請求（API_VERSION 14）：一次取回前端啟動所需資料；個別部分出錯只回傳 {error}，前端改為逐個讀取 */
+function boot_() {
+  const out = {};
+  ['items', 'settings', 'inbox', 'trips', 'splits', 'fixed'].forEach(a => {
+    try { out[a] = get_({ action: a }); } catch (err) { out[a] = { error: String(err.message || err) }; }
+  });
+  out.version = API_VERSION;
+  return out;
+}
+
+function get_(p) {
+  {
     if (p.action === 'info' && p.fresh === '1') dropRecCache_(); // 手動同步：一併清除伺服器快取
     if (p.action === 'info') return { sheetUrl: SpreadsheetApp.getActive().getUrl(), version: API_VERSION,
       lastBackup: props_().getProperty('LAST_BACKUP') || '', serverTime: new Date().toISOString(),
@@ -316,7 +330,7 @@ function doGet(e) {
       return { items };
     }
     throw new Error('unknown action');
-  });
+  }
 }
 
 function doPost(e) {
