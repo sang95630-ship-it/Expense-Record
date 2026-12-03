@@ -313,6 +313,33 @@ button:active:not(:disabled){transform:scale(.96)}
   body.mb-show .tabbar:not(.mini){background:transparent;border-color:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
   body.mb-show .tabbar.mini{left:14px;right:calc(100% - 14px - var(--tbw))}
 }
+/* 月份選單（方案 0）：按月份條中間的「📅 月份」彈出最近 12 個月（4×3），每格顯示可控消費；沒有紀錄的月份變灰不能按 */
+.mb-lbl{display:inline-flex;align-items:center;gap:5px;border:0;cursor:pointer;-webkit-tap-highlight-color:transparent;font-family:inherit}
+.mb-lbl .mb-cal{display:inline-flex;color:var(--primary)}
+.mb-lbl .mb-cal svg{width:14px;height:14px}
+@media (max-width:899px){ .mb-lbl{height:34px;line-height:1!important;padding:0 12px;border-radius:999px;background:var(--tint-fill);transition:transform .35s var(--spring-b)} .mb-lbl:active{transform:scale(.94)} .mbar.mini .mb-lbl{height:32px;padding:0 10px} }
+.mp-scrim{position:fixed;inset:0;z-index:40;background:rgba(0,0,0,.22);opacity:0;transition:opacity .2s}
+.mp-scrim.show{opacity:1}
+.mpk{position:fixed;z-index:41;left:14px;right:14px;border-radius:26px;padding:14px 12px 12px;background:color-mix(in srgb,var(--surface) 92%,transparent);
+  border:.5px solid var(--glass-edge);box-shadow:0 18px 50px rgba(0,0,0,.24);-webkit-backdrop-filter:blur(26px) saturate(190%);backdrop-filter:blur(26px) saturate(190%);
+  transform-origin:50% 100%;animation:mpIn .38s var(--spring-b)}
+.mpk.mini{left:auto;width:min(300px,calc(100% - 28px))}
+@keyframes mpIn{0%{opacity:0;transform:translateY(12px) scale(.94)}100%{opacity:1;transform:none}}
+.mpk h4{margin:0 6px 10px;font-size:14px;color:var(--muted);font-weight:600;display:flex;justify-content:space-between;align-items:baseline}
+.mpk h4 b{font-size:17px;color:var(--ink);margin-right:6px}
+.mpk h4 button{border:0;background:none;color:var(--primary);font:inherit;font-weight:600;padding:6px 4px;cursor:pointer}
+.mp-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.mp-cell{border:0;border-radius:16px;padding:9px 0;background:rgba(127,127,127,.08);color:var(--ink);text-align:center;position:relative;font-family:inherit;cursor:pointer;
+  -webkit-tap-highlight-color:transparent;transition:transform .3s var(--spring-b)}
+.mp-cell:active:not(:disabled){transform:scale(.94)}
+.mp-cell b{display:block;font-size:15px}
+.mp-cell small{display:block;font-size:11.5px;color:var(--muted);margin-top:2px;font-variant-numeric:tabular-nums}
+.mp-cell .bar{position:absolute;left:12px;right:12px;bottom:4px;height:3px;border-radius:2px;background:rgba(127,127,127,.15);overflow:hidden}
+.mp-cell .bar i{display:block;height:100%;background:var(--primary);opacity:.55}
+.mp-cell.over small{color:var(--danger)} .mp-cell.over .bar i{background:var(--danger)}
+.mp-cell.on{background:var(--primary);color:#fff} .mp-cell.on small{color:rgba(255,255,255,.85)} .mp-cell.on .bar{background:rgba(255,255,255,.3)} .mp-cell.on .bar i{background:#fff;opacity:1}
+.mp-cell.now::after{content:"本月";position:absolute;top:-6px;right:-2px;font-size:9.5px;font-weight:700;background:var(--st-warn);color:#fff;border-radius:999px;padding:1px 5px}
+.mp-cell:disabled{opacity:.38;cursor:default}
 @keyframes mbFlip{0%{opacity:0;transform:translateY(6px)}100%{opacity:1;transform:none}}
 /* 「更多」的待確認數字：分頁列縮細後改為小紅點（頁頂維持數字；數字仍見於置頂列小鈴鐺） */
 .tabbar.mini .tb-item .tb-badge{top:5px;left:calc(50% + 9px);min-width:9px;width:9px;height:9px;padding:0;font-size:0;box-shadow:0 0 0 2px var(--surface)}
@@ -346,13 +373,14 @@ MONTH_JS = r"""<script>
   const CFG = { analysis:{ ym:() => S.anYm, btn:'an', lbl:'anMonth' }, expense:{ ym:() => S.expYm, btn:'exp', lbl:'expMonth' } };
   const mq = matchMedia('(max-width:899px)');
   const m = document.createElement('div'); m.className = 'mbar'; m.setAttribute('role', 'group'); m.setAttribute('aria-label', '切換月份');
-  m.innerHTML = '<button class="mb-arr" type="button" data-d="-1" aria-label="上個月">‹</button><span class="mb-lbl" aria-live="polite"></span><button class="mb-arr" type="button" data-d="1" aria-label="下個月">›</button>';
+  m.innerHTML = '<button class="mb-arr" type="button" data-d="-1" aria-label="上個月">‹</button><button class="mb-lbl" type="button" aria-haspopup="dialog" aria-label="選擇月份"></button><button class="mb-arr" type="button" data-d="1" aria-label="下個月">›</button>';
+  const CAL = '<span class="mb-cal" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></span>';
   document.body.append(m);
   const lblEl = m.querySelector('.mb-lbl'); let last = '';
   const lbl = () => { const c = CFG[S.page]; if (!c) return; const ym = c.ym(); if (!ym) return;
     const key = S.page + ym; if (key === last) return;
     const [y, mo] = ym.split('-'), thisY = todayStr().slice(0, 4);
-    lblEl.innerHTML = `<span class="full">${y}年${+mo}月</span><span class="short">${y === thisY ? '' : y.slice(2) + '年'}${+mo}月</span>`;
+    lblEl.innerHTML = CAL + `<span class="full">${y}年${+mo}月</span><span class="short">${y === thisY ? '' : y.slice(2) + '年'}${+mo}月</span>`;
     if (last && last.startsWith(S.page)){ lblEl.classList.remove('flip'); void lblEl.offsetWidth; lblEl.classList.add('flip'); } last = key; };
   m.addEventListener('click', e => {
     const b = e.target.closest('[data-d]'), c = CFG[S.page]; if (!b || !c) return;
@@ -362,8 +390,44 @@ MONTH_JS = r"""<script>
     if (scrollY !== y) scrollTo(0, y);
     clearTimeout(m._t); m._t = setTimeout(() => { pg.style.minHeight = ''; }, 1500);
   });
+  // 跳到指定月份：保持捲動位置
+  const goYm = ym => { const c = CFG[S.page]; if (!c) return;
+    const pg = document.getElementById('p-' + S.page), y = scrollY; pg.style.minHeight = pg.offsetHeight + 'px';
+    if (S.page === 'analysis') S.anYm = ym; else S.expYm = ym;
+    refresh(); prefetch(shiftYm(ym, -1)); if (scrollY !== y) scrollTo(0, y);
+    clearTimeout(m._t); m._t = setTimeout(() => { pg.style.minHeight = ''; }, 1500); };
+  // 月份選單：最近 12 個月，每格可控消費（日常＋旅遊＋其他），超出可控預算紅色；沒有紀錄的月份不能按
+  let pk = null, sc = null;
+  const closePk = () => { pk?.remove(); sc?.remove(); pk = sc = null; lblEl.setAttribute('aria-expanded', 'false'); };
+  const openPk = async () => {
+    const c = CFG[S.page]; if (!c) return; closePk();
+    let sum = S.summary; if (!sum){ try { sum = await loadSummary(); } catch(e){ sum = {}; } }
+    const cur = todayStr().slice(0, 7), sel = c.ym(), bud = Number(S.settings?.['budget.var']) || 0;
+    const months = Array.from({ length:12 }, (_, i) => shiftYm(cur, i - 11));
+    const ctl = ym => { const o = sum?.[ym] || {}; return ['日常', '旅遊', '其他'].reduce((a, k) => a + Number(o[k] || 0), 0); };
+    const has = ym => ym === cur || ym === sel || Number(sum?.[ym]?._n || 0) > 0;
+    const mx = Math.max(1, ...months.map(ctl));
+    const y0 = months[0].slice(0, 4), y1 = cur.slice(0, 4), yr = y0 === y1 ? `${y1}年` : `${y0}–${y1.slice(2)}年`;
+    sc = document.createElement('div'); sc.className = 'mp-scrim'; document.body.append(sc); requestAnimationFrame(() => sc?.classList.add('show'));
+    pk = document.createElement('div'); pk.className = 'mpk' + (m.classList.contains('mini') ? ' mini' : ''); pk.setAttribute('role', 'dialog'); pk.setAttribute('aria-label', '選擇月份');
+    pk.innerHTML = `<h4><span><b>${yr}</b>可控消費</span><button type="button" data-ym="${cur}">本月</button></h4><div class="mp-grid">${months.map(ym => { const v = ctl(ym), ok = has(ym);
+      return `<button type="button" class="mp-cell${ym === sel ? ' on' : ''}${ym === cur ? ' now' : ''}${bud && v > bud ? ' over' : ''}" data-ym="${ym}"${ok ? '' : ' disabled aria-disabled="true"'}>`
+        + `<b>${+ym.slice(5)}月</b><small>${v ? '$' + kfmt(v) : '—'}</small><span class="bar"><i style="width:${v / mx * 100}%"></i></span></button>`; }).join('')}</div>`;
+    document.body.append(pk);
+    pk.style.bottom = (innerHeight - m.getBoundingClientRect().top + 10) + 'px';
+    if (m.classList.contains('mini')) pk.style.right = (innerWidth - m.getBoundingClientRect().right) + 'px';
+    lblEl.setAttribute('aria-expanded', 'true');
+    sc.addEventListener('click', closePk);
+    pk.addEventListener('click', e => { const b = e.target.closest('[data-ym]'); if (!b || b.disabled) return;
+      try { navigator.vibrate?.(8); } catch(_){}
+      closePk(); if (b.dataset.ym !== CFG[S.page]?.ym()) goYm(b.dataset.ym); });
+  };
+  lblEl.addEventListener('click', () => pk ? closePk() : openPk());
+  addEventListener('keydown', e => { if (e.key === 'Escape' && pk) closePk(); });
+  addEventListener('scroll', () => { if (pk) closePk(); }, { passive:true });
   const sync = () => {
     const on = mq.matches && !!CFG[S.page];
+    if (!on && pk) closePk();
     document.body.classList.toggle('mb-on', mq.matches);
     document.body.classList.toggle('mb-show', on);
     m.classList.toggle('show', on && !bar.classList.contains('hide'));
