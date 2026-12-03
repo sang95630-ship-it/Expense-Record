@@ -754,6 +754,36 @@ button:active:not(:disabled){transform:scale(.96)}
 .tint-dot.on i{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--c);transform:scale(1.05)}
 .tint-dot.on span{color:var(--ink);font-weight:600}
 
+/* ---- 月份切換（手機）：每月分析及支出概覽的「‹ 月份 ›」移到分頁列上方，與分頁列合成同一塊玻璃（分頁列配件）；
+   下捲時分頁列縮細（保留 5 個圖示）移到左邊，月份條佔其餘闊度；頁頂原本的月份列隱藏 ---- */
+.mbar{display:none}
+@media (max-width:899px){
+  :root{--tbw:min(226px,56vw)}
+  body.mb-on #p-analysis .month-nav,body.mb-on #p-expense .month-nav{display:none}
+  body.mb-on .page{padding-bottom:calc(150px + env(safe-area-inset-bottom,0px))}
+  .mbar{position:fixed;z-index:33;left:14px;right:14px;bottom:calc(10px + env(safe-area-inset-bottom,0px));height:118px;border-radius:30px;padding:6px 8px 0;
+    display:flex;align-items:flex-start;justify-content:space-between;gap:2px;opacity:0;pointer-events:none;transform:translateY(30px);
+    background:var(--glass);border:.5px solid var(--glass-edge);box-shadow:var(--glass-shadow),inset 0 1px 0 var(--glass-edge);
+    -webkit-backdrop-filter:blur(22px) saturate(190%);backdrop-filter:blur(22px) saturate(190%);
+    transition:opacity .25s ease,transform .5s var(--spring-b),left .5s var(--spring),height .5s var(--spring),padding .5s var(--spring),border-radius .5s var(--spring)}
+  .mbar.show{opacity:1;pointer-events:auto;transform:none}
+  .mbar.mini{left:calc(22px + var(--tbw));height:46px;padding:2px;border-radius:999px;align-items:center}
+  .mb-arr{width:42px;height:42px;flex:none;border:0;border-radius:50%;background:none;color:var(--primary);font-size:24px;font-weight:700;line-height:1;cursor:pointer;
+    -webkit-tap-highlight-color:transparent;transition:transform .35s var(--spring-b),background .2s}
+  .mb-arr:active{transform:scale(.85);background:var(--tint-fill)}
+  .mbar.mini .mb-arr{width:40px;height:40px;font-size:22px}
+  .mb-lbl{font-weight:700;font-size:15.5px;line-height:42px;text-align:center;white-space:nowrap;color:var(--ink)}
+  .mbar.mini .mb-lbl{line-height:normal;font-size:15px}
+  .mb-lbl .short{display:none}
+  .mbar.mini .mb-lbl .full{display:none} .mbar.mini .mb-lbl .short{display:inline}
+  .mb-lbl.flip{animation:mbFlip .35s var(--spring-b)}
+  body.mb-show .tabbar:not(.mini){background:transparent;border-color:transparent;box-shadow:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+  body.mb-show .tabbar.mini{left:14px;right:calc(100% - 14px - var(--tbw))}
+}
+@keyframes mbFlip{0%{opacity:0;transform:translateY(6px)}100%{opacity:1;transform:none}}
+/* 「更多」的待確認數字：分頁列縮細後改為小紅點（頁頂維持數字；數字仍見於置頂列小鈴鐺） */
+.tabbar.mini .tb-item .tb-badge{top:5px;left:calc(50% + 9px);min-width:9px;width:9px;height:9px;padding:0;font-size:0;box-shadow:0 0 0 2px var(--surface)}
+
 /* ---- 減少動態效果 ---- */
 @media (prefers-reduced-motion: reduce){ *,*::before,*::after{animation:none!important;transition:none!important} }
   :root[data-theme="dark"]{
@@ -3481,6 +3511,44 @@ if (!cfg.url) go('settings'); else {
   row.addEventListener('click', e => { const b = e.target.closest('[data-tint]'); if (!b) return;
     document.documentElement.dataset.tint = b.dataset.tint; try { localStorage.setItem('uiTint', b.dataset.tint); } catch(e){} tint(); });
   tint(); mark(); lt.textContent = TITLES[S.page] || ''; titleScroll();
+})();
+</script>
+<script>
+/* 月份切換（分頁列配件）：每月分析＋支出概覽共用；按鈕代按頁內原有的 ‹ › 按鈕，轉月時保持捲動位置 */
+(() => {
+  const bar = document.getElementById('tabbar'); if (!bar) return;
+  const CFG = { analysis:{ ym:() => S.anYm, btn:'an', lbl:'anMonth' }, expense:{ ym:() => S.expYm, btn:'exp', lbl:'expMonth' } };
+  const mq = matchMedia('(max-width:899px)');
+  const m = document.createElement('div'); m.className = 'mbar'; m.setAttribute('role', 'group'); m.setAttribute('aria-label', '切換月份');
+  m.innerHTML = '<button class="mb-arr" type="button" data-d="-1" aria-label="上個月">‹</button><span class="mb-lbl" aria-live="polite"></span><button class="mb-arr" type="button" data-d="1" aria-label="下個月">›</button>';
+  document.body.append(m);
+  const lblEl = m.querySelector('.mb-lbl'); let last = '';
+  const lbl = () => { const c = CFG[S.page]; if (!c) return; const ym = c.ym(); if (!ym) return;
+    const key = S.page + ym; if (key === last) return;
+    const [y, mo] = ym.split('-'), thisY = todayStr().slice(0, 4);
+    lblEl.innerHTML = `<span class="full">${y}年${+mo}月</span><span class="short">${y === thisY ? '' : y.slice(2) + '年'}${+mo}月</span>`;
+    if (last && last.startsWith(S.page)){ lblEl.classList.remove('flip'); void lblEl.offsetWidth; lblEl.classList.add('flip'); } last = key; };
+  m.addEventListener('click', e => {
+    const b = e.target.closest('[data-d]'), c = CFG[S.page]; if (!b || !c) return;
+    try { navigator.vibrate?.(8); } catch(_){}
+    const pg = document.getElementById('p-' + S.page), y = scrollY; pg.style.minHeight = pg.offsetHeight + 'px'; // 轉月時保持捲動位置
+    document.querySelector(`[data-${c.btn}="${b.dataset.d}"]`)?.click();
+    if (scrollY !== y) scrollTo(0, y);
+    clearTimeout(m._t); m._t = setTimeout(() => { pg.style.minHeight = ''; }, 1500);
+  });
+  const sync = () => {
+    const on = mq.matches && !!CFG[S.page];
+    document.body.classList.toggle('mb-on', mq.matches);
+    document.body.classList.toggle('mb-show', on);
+    m.classList.toggle('show', on && !bar.classList.contains('hide'));
+    m.classList.toggle('mini', bar.classList.contains('mini'));
+    lbl();
+  };
+  new MutationObserver(sync).observe(bar, { attributes:true, attributeFilter:['class'] });
+  Object.values(CFG).forEach(c => { const el = document.getElementById(c.lbl); if (el) new MutationObserver(lbl).observe(el, { childList:true, characterData:true, subtree:true }); });
+  mq.addEventListener?.('change', sync);
+  const _go = go; go = function(p){ _go(p); sync(); };
+  sync();
 })();
 </script>
 </body>
