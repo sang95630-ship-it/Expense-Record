@@ -36,7 +36,9 @@ tint_btns = ''.join(f'<button type="button" class="tint-dot" data-tint="{k}" sty
 sub('<a class="ui-switch" id="uiSwitch" href="./"><span>✨</span><span><b>改用新設計（預設）</b><small>經典版為後備版本，資料共用</small></span><span>›</span></a>',
     '<a class="ui-switch" id="uiSwitch" href="classic.html"><span>↩︎</span><span><b>改用經典版</b><small>後備版本，資料共用，可隨時切換回來</small></span><span>›</span></a>')
 sub('<button type="button" class="theme-btn" id="themeBtn"></button></div>', '<button type="button" class="theme-btn" id="themeBtn"></button></div>\n'
-    f'      <div class="card tint-card" id="tintCard"><div class="tint-h">強調色</div><div class="tint-row" id="tintRow">{tint_btns}</div></div>')
+    f'      <div class="card tint-card" id="tintCard"><div class="tint-h">強調色</div><div class="tint-row" id="tintRow">{tint_btns}</div>'
+    '<div class="intro-row"><span><b>開場動畫</b><small>第一次打開播完整版，之後 0.4 秒</small></span><button type="button" class="link-btn" id="introReplay">重播</button>'
+    '<label class="ios-sw"><input type="checkbox" id="introSw" aria-label="開場動畫"><i></i></label></div></div>')
 
 # 彈簧曲線：阻尼彈簧 x(t)（SwiftUI .spring(duration:, bounce:) 同一模型）取樣成 CSS linear()
 SPRING = 'linear(0, 0.043, 0.14, 0.258, 0.376, 0.487, 0.584, 0.667, 0.736, 0.793, 0.838, 0.874, 0.903, 0.925, 0.943, 0.956, 0.967, 0.975, 0.981, 0.986, 0.989, 0.992, 0.994, 0.995, 1)'
@@ -286,6 +288,16 @@ button:active:not(:disabled){transform:scale(.96)}
 .tint-dot i{width:30px;height:30px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.15);transition:transform .45s var(--spring-b),box-shadow .2s}
 .tint-dot.on i{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--c);transform:scale(1.05)}
 .tint-dot.on span{color:var(--ink);font-weight:600}
+/* 開場動畫開關（localStorage introOff） */
+.intro-row{display:flex;align-items:center;gap:10px;margin-top:14px;padding-top:12px;border-top:.5px solid var(--line)}
+.intro-row>span{flex:1;min-width:0}.intro-row b{display:block;font-size:15px;font-weight:600}.intro-row small{display:block;font-size:12px;color:var(--muted);margin-top:1px}
+.intro-row .link-btn{border:0;background:none;color:var(--primary);font:inherit;font-size:14px;font-weight:600;padding:6px 4px;cursor:pointer}
+.ios-sw{position:relative;flex:none;width:51px;height:31px;cursor:pointer}
+.ios-sw input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.ios-sw i{position:absolute;inset:0;border-radius:999px;background:rgba(120,120,128,.24);transition:background .25s}
+.ios-sw i::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.15),0 1px 1px rgba(0,0,0,.16);transition:transform .35s var(--spring-b)}
+.ios-sw input:checked+i{background:#34C759}.ios-sw input:checked+i::after{transform:translateX(20px)}
+.ios-sw input:focus-visible+i{outline:2px solid var(--primary);outline-offset:2px}
 
 /* ---- 月份切換（手機）：每月分析及支出概覽的「‹ 月份 ›」移到分頁列上方，與分頁列合成同一塊玻璃（分頁列配件）；
    下捲時分頁列縮細（保留 5 個圖示）移到左邊，月份條佔其餘闊度；頁頂原本的月份列隱藏 ---- */
@@ -491,6 +503,12 @@ JS = r"""
   row.addEventListener('click', e => { const b = e.target.closest('[data-tint]'); if (!b) return;
     document.documentElement.dataset.tint = b.dataset.tint; try { localStorage.setItem('uiTint', b.dataset.tint); } catch(e){} tint(); });
   tint(); mark(); lt.textContent = TITLES[S.page] || ''; titleScroll();
+  // 開場動畫開關：關閉後打開 App 不播任何動畫；「重播」即重新載入並播完整版一次
+  const isw = document.getElementById('introSw');
+  try { isw.checked = localStorage.getItem('introOff') !== '1'; } catch(e){ isw.checked = true; }
+  isw.addEventListener('change', () => { try { isw.checked ? localStorage.removeItem('introOff') : localStorage.setItem('introOff', '1'); } catch(e){}
+    toast(isw.checked ? '已開啟開場動畫' : '已關閉開場動畫，下次打開即時顯示'); });
+  document.getElementById('introReplay').addEventListener('click', () => { try { sessionStorage.setItem('introReplay', '1'); } catch(e){} location.reload(); });
 })();
 </script>
 """
@@ -501,7 +519,7 @@ sub('</body>', MONTH_JS + '</body>')
 # 系統「減少動態效果」時不播；按畫面即跳過。<head> 內先決定模式（html[data-intro]），避免閃動；資料讀取照常在背景進行
 INTRO_KEY = 'introSeen'
 INTRO_VER = 'c1'  # 換了新動畫可改版本號，令所有人再看一次完整版
-sub('<title>記帳簿</title>', '<title>記帳簿</title>\n<script id="introPick">try{document.documentElement.dataset.intro=matchMedia("(prefers-reduced-motion: reduce)").matches?"none":localStorage.getItem("%s")==="%s"?"short":"full"}catch(e){document.documentElement.dataset.intro="short"}</script>' % (INTRO_KEY, INTRO_VER))
+sub('<title>記帳簿</title>', '<title>記帳簿</title>\n<script id="introPick">try{var R=sessionStorage.getItem("introReplay");sessionStorage.removeItem("introReplay");document.documentElement.dataset.intro=R?"full":matchMedia("(prefers-reduced-motion: reduce)").matches||localStorage.getItem("introOff")==="1"?"none":localStorage.getItem("%s")==="%s"?"short":"full"}catch(e){document.documentElement.dataset.intro="short"}</script>' % (INTRO_KEY, INTRO_VER))
 INTRO_CSS = r'''<style>
 /* 開場動畫（方案 C） */
 #intro{position:fixed;inset:0;z-index:9999;background:#0E1430;display:none;place-items:center;overflow:hidden;-webkit-tap-highlight-color:transparent}

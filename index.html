@@ -10,7 +10,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="記帳簿">
 <title>記帳簿</title>
-<script id="introPick">try{document.documentElement.dataset.intro=matchMedia("(prefers-reduced-motion: reduce)").matches?"none":localStorage.getItem("introSeen")==="c1"?"short":"full"}catch(e){document.documentElement.dataset.intro="short"}</script>
+<script id="introPick">try{var R=sessionStorage.getItem("introReplay");sessionStorage.removeItem("introReplay");document.documentElement.dataset.intro=R?"full":matchMedia("(prefers-reduced-motion: reduce)").matches||localStorage.getItem("introOff")==="1"?"none":localStorage.getItem("introSeen")==="c1"?"short":"full"}catch(e){document.documentElement.dataset.intro="short"}</script>
 <script>try{document.documentElement.dataset.tint=localStorage.getItem("uiTint")||"steel"}catch(e){}</script>
 <script>try{var t=localStorage.getItem("uiTheme");if(t==="light"||t==="dark")document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="manifest" href="manifest.json">
@@ -754,6 +754,16 @@ button:active:not(:disabled){transform:scale(.96)}
 .tint-dot i{width:30px;height:30px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.15);transition:transform .45s var(--spring-b),box-shadow .2s}
 .tint-dot.on i{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--c);transform:scale(1.05)}
 .tint-dot.on span{color:var(--ink);font-weight:600}
+/* 開場動畫開關（localStorage introOff） */
+.intro-row{display:flex;align-items:center;gap:10px;margin-top:14px;padding-top:12px;border-top:.5px solid var(--line)}
+.intro-row>span{flex:1;min-width:0}.intro-row b{display:block;font-size:15px;font-weight:600}.intro-row small{display:block;font-size:12px;color:var(--muted);margin-top:1px}
+.intro-row .link-btn{border:0;background:none;color:var(--primary);font:inherit;font-size:14px;font-weight:600;padding:6px 4px;cursor:pointer}
+.ios-sw{position:relative;flex:none;width:51px;height:31px;cursor:pointer}
+.ios-sw input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.ios-sw i{position:absolute;inset:0;border-radius:999px;background:rgba(120,120,128,.24);transition:background .25s}
+.ios-sw i::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.15),0 1px 1px rgba(0,0,0,.16);transition:transform .35s var(--spring-b)}
+.ios-sw input:checked+i{background:#34C759}.ios-sw input:checked+i::after{transform:translateX(20px)}
+.ios-sw input:focus-visible+i{outline:2px solid var(--primary);outline-offset:2px}
 
 /* ---- 月份切換（手機）：每月分析及支出概覽的「‹ 月份 ›」移到分頁列上方，與分頁列合成同一塊玻璃（分頁列配件）；
    下捲時分頁列縮細（保留 5 個圖示）移到左邊，月份條佔其餘闊度；頁頂原本的月份列隱藏 ---- */
@@ -1000,7 +1010,7 @@ html[data-intro="short"] #intro{animation:inFade .25s .15s ease-in both}
     <!-- Settings -->
     <section class="page" id="p-settings" hidden>
       <div class="ui-row"><a class="ui-switch" id="uiSwitch" href="classic.html"><span>↩︎</span><span><b>改用經典版</b><small>後備版本，資料共用，可隨時切換回來</small></span><span>›</span></a><button type="button" class="theme-btn" id="themeBtn"></button></div>
-      <div class="card tint-card" id="tintCard"><div class="tint-h">強調色</div><div class="tint-row" id="tintRow"><button type="button" class="tint-dot" data-tint="steel" style="--c:#2F6F94" aria-label="鋼藍"><i></i><span>鋼藍</span></button><button type="button" class="tint-dot" data-tint="blue" style="--c:#007AFF" aria-label="藍"><i></i><span>藍</span></button><button type="button" class="tint-dot" data-tint="indigo" style="--c:#5856D6" aria-label="靛"><i></i><span>靛</span></button><button type="button" class="tint-dot" data-tint="teal" style="--c:#1A8CA6" aria-label="青"><i></i><span>青</span></button><button type="button" class="tint-dot" data-tint="pink" style="--c:#D3264F" aria-label="粉紅"><i></i><span>粉紅</span></button><button type="button" class="tint-dot" data-tint="graphite" style="--c:#5B5B60" aria-label="石墨"><i></i><span>石墨</span></button></div></div>
+      <div class="card tint-card" id="tintCard"><div class="tint-h">強調色</div><div class="tint-row" id="tintRow"><button type="button" class="tint-dot" data-tint="steel" style="--c:#2F6F94" aria-label="鋼藍"><i></i><span>鋼藍</span></button><button type="button" class="tint-dot" data-tint="blue" style="--c:#007AFF" aria-label="藍"><i></i><span>藍</span></button><button type="button" class="tint-dot" data-tint="indigo" style="--c:#5856D6" aria-label="靛"><i></i><span>靛</span></button><button type="button" class="tint-dot" data-tint="teal" style="--c:#1A8CA6" aria-label="青"><i></i><span>青</span></button><button type="button" class="tint-dot" data-tint="pink" style="--c:#D3264F" aria-label="粉紅"><i></i><span>粉紅</span></button><button type="button" class="tint-dot" data-tint="graphite" style="--c:#5B5B60" aria-label="石墨"><i></i><span>石墨</span></button></div><div class="intro-row"><span><b>開場動畫</b><small>第一次打開播完整版，之後 0.4 秒</small></span><button type="button" class="link-btn" id="introReplay">重播</button><label class="ios-sw"><input type="checkbox" id="introSw" aria-label="開場動畫"><i></i></label></div></div>
       <form class="card" id="cfgForm" autocomplete="off" onsubmit="return false">
         <label class="field">Apps Script Web App 連結
           <input class="text-in" id="cfgUrl" name="gas-url" type="url" autocomplete="off" placeholder="https://script.google.com/macros/s/…/exec">
@@ -3615,6 +3625,12 @@ if (!cfg.url) go('settings'); else {
   row.addEventListener('click', e => { const b = e.target.closest('[data-tint]'); if (!b) return;
     document.documentElement.dataset.tint = b.dataset.tint; try { localStorage.setItem('uiTint', b.dataset.tint); } catch(e){} tint(); });
   tint(); mark(); lt.textContent = TITLES[S.page] || ''; titleScroll();
+  // 開場動畫開關：關閉後打開 App 不播任何動畫；「重播」即重新載入並播完整版一次
+  const isw = document.getElementById('introSw');
+  try { isw.checked = localStorage.getItem('introOff') !== '1'; } catch(e){ isw.checked = true; }
+  isw.addEventListener('change', () => { try { isw.checked ? localStorage.removeItem('introOff') : localStorage.setItem('introOff', '1'); } catch(e){}
+    toast(isw.checked ? '已開啟開場動畫' : '已關閉開場動畫，下次打開即時顯示'); });
+  document.getElementById('introReplay').addEventListener('click', () => { try { sessionStorage.setItem('introReplay', '1'); } catch(e){} location.reload(); });
 })();
 </script>
 <script>
