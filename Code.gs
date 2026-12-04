@@ -1,7 +1,7 @@
 /**** 記帳簿 後端：貼到 Google Sheet → 擴充功能 → Apps Script ****/
 // TOKEN 不再寫在程式碼內：請到「專案設定 → 指令碼屬性」新增屬性 TOKEN（值 = 你的密碼）。
 // 之後更新 Code.gs 可直接整份貼上；更換 TOKEN 只需改屬性值，毋須重新部署。
-const API_VERSION = 14;            // 前端用來檢查 Code.gs 是否已更新
+const API_VERSION = 15;            // 前端用來檢查 Code.gs 是否已更新
 const BACKUP_FOLDER = '記帳簿備份'; // Google Drive 備份資料夾名稱
 const BACKUP_KEEP = 8;            // 保留最近 8 份（約 2 個月）
 const REC = 'Records', FIX = 'Fixed', ITEMS = 'Items', SETTINGS = 'Settings', INBOX = 'Inbox', MERCH = 'Merchants';
@@ -526,6 +526,11 @@ const PARSERS = [
     map: m => ({ card: m[1], d: m[2], mo: m[3], y: m[4], merchant: m[5], cur: m[6], amt: m[7] }) },
   { src: '中銀戶口', re: /中銀香港.*?(\d{1,2})月(\d{1,2})日賬戶\S*?(\d{3})自動轉賬(港元|[A-Z]{3})\s*([\d,]+(?:\.\d+)?)至(.+?)。?\s*$/,
     map: m => ({ card: m[3], mo: m[1], d: m[2], cur: m[4] === '港元' ? 'HKD' : m[4], amt: m[5], merchant: (m[6].match(/\(([^)]+)\)/) || [])[1] || m[6] }) },
+  // 中銀香港手機銀行 App 推送（2026-12 用家提供）：「您已於2026/12/04 22:27透過手機銀行經轉賬從賬戶012...864轉出港元223.00給012...601。」
+  // 收款方可為賬戶號碼、轉數快 ID 或名稱；以收款方作商戶，可建立規則（例如自己的戶口 → 略過）
+  { src: '中銀轉賬', re: /您已於(\d{4})\/(\d{1,2})\/(\d{1,2})\s*[\d:]+\s*透過\S*?(?:手機|網上)銀行\S*?從賬戶\s*(\S+?)\s*轉出(港元|人民幣|美元|[A-Z]{3})\s*([\d,]+(?:\.\d+)?)\s*給\s*(.+?)\s*(?:。|$)/,
+    map: m => ({ y: m[1], mo: m[2], d: m[3], card: String(m[4]).replace(/\D/g, '').slice(-3), cur: ({ '港元': 'HKD', '人民幣': 'CNY', '美元': 'USD' })[m[5]] || m[5], amt: m[6],
+      merchant: '轉賬給 ' + String(m[7]).replace(/\.{2,}|…/g, '…') }) },
   { src: '中國移動', re: /中國移動香港.*?(\d{4})-(\d{2})-(\d{2})\s+[\d:]+\s*繳款HK\$([\d,]+(?:\.\d+)?)/,
     map: m => ({ y: m[1], mo: m[2], d: m[3], cur: 'HKD', amt: m[4], merchant: '中國移動香港' }) },
 ];

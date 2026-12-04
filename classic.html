@@ -1033,7 +1033,7 @@ function queueOp(op, r, upd){
   return o;
 }
 let flushing = false, inFlight = null, syncErr = '';
-const API_VERSION = 14; // 與 Code.gs 的 API_VERSION 對應
+const API_VERSION = 15; // 與 Code.gs 的 API_VERSION 對應
 // 同步健康狀態（只存本機）：okAt 最後成功同步時間；err／errAt 最近一次錯誤
 function noteHealth(ok, err){
   const h = lsGet('syncHealth', {});

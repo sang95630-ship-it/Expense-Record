@@ -1278,7 +1278,7 @@ html[data-intro="short"] #intro{animation:inFade .25s .15s ease-in both}
     switch (p.action) {
       case 'splits': return { rows: SPLITS };
       case 'boot': return Object.fromEntries(['items', 'settings', 'inbox', 'trips', 'splits', 'fixed'].map(a => [a, get({ action: a })]));
-      case 'info': return { sheetUrl: '', version: 14, inboxLast: new Date(Date.now() - 3 * 3600e3).toISOString(), lastBackup: new Date(Date.now() - 2 * 864e5).toISOString(), serverTime: new Date().toISOString(), signal: false, lastWatchdog: new Date(Date.now() - 20 * 60000).toISOString(), notifyQueue: 0 };
+      case 'info': return { sheetUrl: '', version: 15, inboxLast: new Date(Date.now() - 3 * 3600e3).toISOString(), lastBackup: new Date(Date.now() - 2 * 864e5).toISOString(), serverTime: new Date().toISOString(), signal: false, lastWatchdog: new Date(Date.now() - 20 * 60000).toISOString(), notifyQueue: 0 };
       case 'list': return { rows: R.filter(r => r.date.slice(0, 7) === p.month) };
       case 'fixed': return { rows: FIXED };
       case 'items': return { items: ITEMS };
@@ -1635,7 +1635,7 @@ function queueOp(op, r, upd){
   return o;
 }
 let flushing = false, inFlight = null, syncErr = '';
-const API_VERSION = 14; // 與 Code.gs 的 API_VERSION 對應
+const API_VERSION = 15; // 與 Code.gs 的 API_VERSION 對應
 // 同步健康狀態（只存本機）：okAt 最後成功同步時間；err／errAt 最近一次錯誤
 function noteHealth(ok, err){
   const h = lsGet('syncHealth', {});

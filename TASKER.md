@@ -84,6 +84,24 @@ WeChat Pay HK 付款後，微信會彈出「服務帳號｜WeChat Pay HK: WeChat
 
 需要 Code.gs 版本 13。
 
+## 四之三、方案 D：中銀香港 App 轉賬通知
+
+中銀香港手機銀行 App 轉賬後會推送通知，例如：
+`您已於2026/12/04 22:27透過手機銀行經轉賬從賬戶012...864轉出港元223.00給012...601。`
+
+記帳簿會讀出日期、金額及收款方，以「轉賬給 012…601」作商戶列入待確認。同一收款方之後可以選擇「自動入帳」（例如每月交租），或者在商戶規則設為「略過」（例如轉去自己的另一個戶口或還信用卡數）。
+
+**PROFILES → ＋ → Event → UI → Notification**
+- Owner Application：`BOCHK`（中銀香港）
+- Text：`*轉出*`
+
+**Task**：直接選用方案 A 的「記帳轉發」，只把第 1 步改為 `%evtprm3`（通知內文）；或複製一份，把 Body 的 `sender` 改為 `BOCHK`：
+```
+action=inbox&token=%EXP_TOKEN&text=%body&sender=BOCHK&ts=%TIMES
+```
+
+如果通知內文被截短（只見「…」），改用 `%antext`。需要 Code.gs 版本 15。
+
 ## 五、測試
 
 1. 在 Task 編輯畫面按 ▶ 執行一次。因為沒有短訊內容，伺服器會回覆 `skip`，這是正常的，代表連線成功。
