@@ -1,3 +1,4 @@
+import re
 #!/usr/bin/env python3
 """由 index.html（預設的新設計，先執行 build_next.py）產生單一檔案的體驗版 demo.html（可直接傳送或放上 GitHub Pages）。
 
@@ -23,6 +24,8 @@ def sub(s, old, new, count=1):
 
 s = src
 s = sub(s, '<title>記帳簿</title>', '<title>記帳簿（體驗版）</title>')
+# 開場動畫：體驗版每次都播完整版（不讀正式版的 introSeen）
+s = re.sub(r'<script id="introPick">.*?</script>', '<script id="introPick">document.documentElement.dataset.intro=matchMedia("(prefers-reduced-motion: reduce)").matches?"none":"full"</script>', s, count=1)
 # 移除 PWA 相關：單一檔案沒有這些附屬檔
 for line in ['<link rel="manifest" href="manifest.json">\n', '<link rel="icon" href="icon.svg" type="image/svg+xml">\n',
              '<link rel="apple-touch-icon" href="apple-touch-icon.png">\n']:
@@ -36,7 +39,7 @@ demo_css = """
 .demo-banner{display:flex;gap:10px;align-items:flex-start;background:var(--warn-bg);color:var(--warn-ink);border-radius:14px;padding:10px 14px;margin:0 0 12px;font-size:13.5px;line-height:1.55}
 .demo-banner b{display:block;font-size:14px}
 """
-s = sub(s, '</style>', demo_css + '</style>')
+s = s.replace('</style>', demo_css + '</style>', 1)  # 第一個 </style>＝主樣式
 banner = ('<div class="demo-banner" role="note"><span>👋</span><div><b>記帳簿 體驗版</b>'
           '所有數據都是虛構示範，只存在這個頁面，重新整理即回復原狀。可隨意新增、修改、刪除，'
           '亦可試試「📥 待確認」及「🧳 旅程」。</div></div>\n')

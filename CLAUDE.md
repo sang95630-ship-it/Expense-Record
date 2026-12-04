@@ -98,6 +98,7 @@
 - 第二版（參考 iOS 26 Liquid Glass）：控制層玻璃材質（半透明＋模糊＋飽和＋邊緣高光）、懸浮膠囊分頁列（透鏡以彈簧滑動，下捲縮細）、同心圓角（卡片 22px／欄位 14px／按鈕膠囊）、頁頂環境光、類別分段控制滑塊、表單頁懸浮彈出、彈簧曲線（CSS `linear()`，阻尼彈簧取樣）、頁面淡入上移、按壓縮放、Android 觸感回饋；強調色 6 選 1（設定頁，localStorage `uiTint`）；系統「減少動態效果」時停用動畫
 - 參考 Apple Human Interface Guidelines：系統字體、iOS 大標題模式（`#largeTitle` 屬內容層隨頁捲走並縮小淡出，與同步按鈕同一行（上移至置頂列內，不再另佔一行；置頂列上方留 20px＝原 6px＋14px；下捲 `.collapsed` 後回復 6px，以 margin-bottom 14px 補回，內容不跳動），越過門檻（>28px 收起、<16px 展開，設回差）切換 `.collapsed`，大標題淡出、置頂列居中小標題及玻璃背景以固定時間淡入，不受捲動速度影響）、分組列表、iOS 分段控制、圓角圖示格、膠囊提示、表單頁拉柄；手機以底部分頁列（記帳／概覽／分析／分帳／更多）導覽，「更多」打開側欄；電腦為淺色側欄
 - 月份切換（手機，修訂方案 B「分頁列配件」）：每月分析及支出概覽頁頂的「‹ 月份 ›」隱藏，改為分頁列上方的 `.mbar`，與分頁列合成同一塊玻璃（分頁列改透明）；下捲時分頁列縮細（保留 5 個圖示，闊 `--tbw`＝min(226px,56vw)）移到左邊，月份條佔其餘闊度並只顯示「12月」（非今年加「25年」）；按鈕代按頁內原有 `[data-an]`／`[data-exp]`，轉月時以 min-height 保持捲動位置；≥900px（電腦）不顯示，沿用頁頂月份列；分頁列縮細後「更多」的待確認數字改為 9px 小紅點（頁頂仍顯示數字）；月份條中間為「📅 月份」按鈕（月曆圖示 14px），按下彈出月份選單（方案 0）：最近 12 個月 4×3 格，標題「2026年 可控消費」（跨年寫「2025–26年」），每格月份＋可控消費（日常＋旅遊＋其他，`$5.9k` 格式，`kfmt`）＋比例條；超出可控預算 `budget.var` 紅色；選中月份實心強調色、本月有「本月」標籤；`summary` 中 `_n` 為 0 的月份變灰不能按（本月及選中月份除外）；右上「本月」一按跳回；點遮罩、捲動、Esc 即關閉；跳月保持捲動位置
+- 開場動畫（方案 C 流體光暈＋$ 描線，只限新設計）：`#intro`，深色底 `#0E1430`＋藍紫／藍綠光暈，外圈及 $ 以線條畫出再填滿，簾幕向上收起；第一次打開播完整版約 2.1 秒（localStorage `introSeen`＝`c1`，換動畫改 `INTRO_VER`），之後每次打開 0.4 秒縮短版（$ 放大淡出）；`<head>` 內 `#introPick` 先決定 `html[data-intro]`（full／short／none／done）；系統減少動態效果時不播；按畫面即跳過；資料讀取照常進行；manifest `background_color` 改為 `#0E1430` 承接系統啟動畫面（`sw.js` v8）；體驗版每次都播完整版
 - `python3 tools/build_next.py` 由 classic.html 產生 `index.html`：只覆蓋 CSS、加入分頁列及大標題，功能、資料、localStorage 完全共用
 
 ## 體驗版（demo.html）
@@ -154,8 +155,9 @@
   - 2026-11-27 更新：AlipayHK App 內「通知 → 交易通知」有完整紀錄（商戶全名，例如 `Prime Wisdom Development Limited`、`RICEY CATERING`；「付款成功」、HKD 金額、付款方式 `UNIONPAY CARD ****7708`；亦有「退款已到賬」）；同一筆 HK$725 對應安信短訊「AlipayHK*P」。待用家於該頁右上「設定」開啟交易通知推送，再提供系統通知樣本（通知欄截圖或 Tasker `%evtprm2`／`%evtprm3`）；解析目標：商戶＋金額＋卡尾號，與銀行短訊按金額＋卡尾號 10 分鐘內合併；退款通知可考慮自動沖銷
   - 2026-11-27：Android 通知已允許（類別「支付寶通知」「AlipayHK」均開）；App 內「通知 → 設定」只有「清除全部通知」及「暫未有訂閱通知」，沒有交易推送開關。待用家實際付款測試是否彈出系統通知；如無，後備方案為待確認卡（AlipayHK 類）加「打開 AlipayHK」按鈕（Android intent，套件 `hk.alipay.wallet` 已由 Play 商店確認；只寫套件會轉到 Play 商店，改用 scheme `alipayhk://platformapi/startapp`，2026-11-27 用家實測可直接打開 AlipayHK）以便對照後手動填商戶；✅ 已加入（`payAppLink`／`PAY_APPS`，亦支援 WeChat `com.tencent.mm`，只在 Android 顯示）
   - 2026-11-30：WeChat Pay HK 付款後有系統通知，但只有標題「服務帳號」＋內文「WeChat Pay HK: WeChat Pay HK付款憑證」，**不含金額及商戶**（待用家確認展開後有否更多內容）。可用作「有付款發生」的訊號：10 分鐘內沒有對應銀行短訊（即錢包餘額付款）時，建立「WeChat Pay 付款（金額待填）」待確認卡，避免漏記；商戶仍需按「打開 WeChat」查看。✅ 已實作（API_VERSION 13，Tasker 方案 C）同日 Tasker 通知顯示「No active profiles (2 of 2 enabled)」＝ Tasker 常駐運作中
+  - 2026-12-04 結論：用家實測 AlipayHK 付款**沒有系統通知** → AlipayHK 通知方案不可行，維持後備方案（AlipayHK 以信用卡付款令銀行短訊入待確認＋「打開 AlipayHK」按鈕對照商戶；錢包餘額付款須手動記帳）。AlipayHK 部分已結案，**只餘 WeChat：待用家在 Tasker 設定方案 C**（`TASKER.md` 四之二）並實測一次
   - 已知：OPPO Find X8 Ultra（ColorOS）會殺 Tasker，26/11 21:01 安信短訊因此漏收；已提供設定步驟（關「自動最佳化權限授權」、自動啟動、多工鎖定、關「休眠待機最佳化」、Tasker Run In Foreground）
-- 每次與用家對話開始時，如此項仍未解決，簡短提醒一次
+- 每次與用家對話開始時，如此項仍未解決，簡短提醒一次（現只需提醒 WeChat Tasker 方案 C）
 
 ## 改進路線圖（已排定，按期執行）
 - ✅ 第 1 期：#1 TOKEN 改存指令碼屬性、#3 每週備份、#5 同步健康狀態

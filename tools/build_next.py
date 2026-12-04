@@ -497,9 +497,54 @@ JS = r"""
 sub('</body>', JS + '</body>')
 sub('</body>', MONTH_JS + '</body>')
 
+# 開場動畫（方案 C 流體光暈＋$ 描線）：第一次打開播完整版（約 2.1 秒），之後每次打開播 0.4 秒縮短版；
+# 系統「減少動態效果」時不播；按畫面即跳過。<head> 內先決定模式（html[data-intro]），避免閃動；資料讀取照常在背景進行
+INTRO_KEY = 'introSeen'
+INTRO_VER = 'c1'  # 換了新動畫可改版本號，令所有人再看一次完整版
+sub('<title>記帳簿</title>', '<title>記帳簿</title>\n<script id="introPick">try{document.documentElement.dataset.intro=matchMedia("(prefers-reduced-motion: reduce)").matches?"none":localStorage.getItem("%s")==="%s"?"short":"full"}catch(e){document.documentElement.dataset.intro="short"}</script>' % (INTRO_KEY, INTRO_VER))
+INTRO_CSS = r'''<style>
+/* 開場動畫（方案 C） */
+#intro{position:fixed;inset:0;z-index:9999;background:#0E1430;display:none;place-items:center;overflow:hidden;-webkit-tap-highlight-color:transparent}
+html[data-intro="full"] #intro,html[data-intro="short"] #intro{display:grid}
+#intro .orb{position:absolute;width:62vmin;height:62vmin;border-radius:50%;filter:blur(48px);opacity:0}
+#intro .o1{background:#4F6BFF;left:-12vmin;top:22%}#intro .o2{background:#2BB7C7;right:-14vmin;top:42%}#intro .o3{background:#8A5CFF;left:10vmin;top:58%}
+#intro svg{position:relative;width:132px;height:132px}
+#intro .dollar{font:800 104px -apple-system,"Helvetica Neue",Arial,sans-serif;fill:transparent;stroke:#fff;stroke-width:2.2;stroke-dasharray:460;stroke-dashoffset:460}
+#intro .ring{fill:none;stroke:rgba(255,255,255,.35);stroke-width:1.5;stroke-dasharray:372;stroke-dashoffset:372}
+html[data-intro="full"] #intro .o1{animation:inOrb 1.3s ease-out both,inDrift1 3s ease-in-out infinite alternate}
+html[data-intro="full"] #intro .o2{animation:inOrb 1.3s .12s ease-out both,inDrift2 3s ease-in-out infinite alternate}
+html[data-intro="full"] #intro .o3{animation:inOrb 1.3s .24s ease-out both,inDrift1 3.4s ease-in-out infinite alternate-reverse}
+html[data-intro="full"] #intro .ring{animation:inDraw .75s .05s cubic-bezier(.6,0,.2,1) forwards}
+html[data-intro="full"] #intro .dollar{animation:inDraw .8s .2s cubic-bezier(.6,0,.2,1) forwards,inFill .3s .9s ease-out forwards}
+html[data-intro="full"] #intro{animation:inCurtain .6s 1.5s cubic-bezier(.7,0,.2,1) both}
+/* 之後每次打開：靜態 $ 放大淡出，0.4 秒 */
+html[data-intro="short"] #intro .orb{opacity:.6}
+html[data-intro="short"] #intro .ring,html[data-intro="short"] #intro .dollar{stroke-dashoffset:0}
+html[data-intro="short"] #intro .dollar{fill:#fff;stroke-width:0}
+html[data-intro="short"] #intro svg{animation:inZoom .4s cubic-bezier(.5,0,.2,1) both}
+html[data-intro="short"] #intro{animation:inFade .25s .15s ease-in both}
+@keyframes inOrb{0%{opacity:0;transform:scale(.5)}100%{opacity:.75;transform:none}}
+@keyframes inDrift1{to{translate:8vmin -10vmin}}@keyframes inDrift2{to{translate:-8vmin 8vmin}}
+@keyframes inDraw{to{stroke-dashoffset:0}}@keyframes inFill{to{fill:#fff;stroke-width:0}}
+@keyframes inCurtain{0%{clip-path:inset(0 0 0 0 round 0)}100%{clip-path:inset(0 0 100% 0 round 0 0 60px 60px)}}
+@keyframes inZoom{to{transform:scale(1.5);opacity:0}}@keyframes inFade{to{opacity:0}}
+</style>'''
+sub('</head>', INTRO_CSS + '\n</head>')
+INTRO_HTML = r'''<div id="intro" aria-hidden="true"><div class="orb o1"></div><div class="orb o2"></div><div class="orb o3"></div>
+<svg viewBox="0 0 132 132"><circle class="ring" cx="66" cy="66" r="59"/><text class="dollar" x="66" y="102" text-anchor="middle">$</text></svg></div>
+<script>(() => {
+  const el = document.getElementById('intro'), mode = document.documentElement.dataset.intro;
+  const end = () => { if (!el.isConnected) return; el.remove(); document.documentElement.dataset.intro = 'done'; };
+  if (mode !== 'full' && mode !== 'short') return end();
+  if (mode === 'full') try { localStorage.setItem('%s', '%s'); } catch(e){}
+  el.addEventListener('pointerdown', end);
+  setTimeout(end, mode === 'full' ? 2150 : 450);
+})();</script>''' % (INTRO_KEY, INTRO_VER)
+sub('<body>', '<body>\n' + INTRO_HTML)
+
 # 手動深色（外觀按鈕）：把 @media 深色區塊複製一份給 :root[data-theme="dark"]
 m = re.search(r'@media \(prefers-color-scheme: dark\)\{\n(  :root:not\(\[data-theme="light"\]\)\{.*?\n  \}\n(?:  :root:not.*?\n)*)\}', CSS, re.S)
 assert m, 'dark block'
-sub('</style>', m.group(1).replace(':root:not([data-theme="light"])', ':root[data-theme="dark"]') + '</style>')
+s = s.replace('</style>', m.group(1).replace(':root:not([data-theme="light"])', ':root[data-theme="dark"]') + '</style>', 1)  # 第一個 </style>＝主樣式（開場動畫另有一段）
 (ROOT / 'index.html').write_text(s, encoding='utf-8')
 print(f'已產生 index.html（{len(s.encode("utf-8")) // 1024} KB）')
