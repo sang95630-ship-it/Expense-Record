@@ -89,7 +89,7 @@
 | + | 常用組合（方案 A，兩個版本共用）：新增支出頁頂部「常用」橫向列，按過往紀錄找出最常用「類別＋項目＋備註」（`comboList`：每筆 1 分，±2 小時時段 ×2，30 日內 ×1.5，最少 2 次，最多 5 個；來源為 `dataCache` 月份＋佇列，不計固定及分帳），一按即預選並聚焦金額（金額留空） | ✅ |
 | + | 主畫面長按捷徑（manifest `shortcuts`）：記餐飲（`?s=日常&i=餐飲`，直接聚焦金額）、待確認（`?p=inbox`）；圖示 `sc-*.png`；`sw.js` VERSION 升至 v2 | ✅ |
 | + | 主畫面圖示（方案 5 Liquid Glass：藍紫→藍綠漸變＋霧面玻璃＋白色 $）：`icon.svg`、`icon-192/512.png`（圓角透明）、`icon-maskable-512.png`／`apple-touch-icon.png`（滿版）；manifest 加 `id`；`sw.js` v7。設定頁「主畫面 App」卡：顯示是否以 App 方式開啟、Chrome `beforeinstallprompt` 時提供「安裝 App」按鈕；長按捷徑只在 Chrome「安裝應用程式」（WebAPK）後出現，iPhone 不支援 | ✅ |
-| + | PWA：`manifest.json` + `sw.js`（index.html 網絡優先、其他靜態檔快取優先、Google Fonts SWR；GAS／匯率 API 不快取）；圖示 `icon.svg`／`icon-192/512.png`／`icon-maskable-512.png`／`apple-touch-icon.png` | ✅ |
+| + | PWA：`manifest.json` + `sw.js`（HTML 頁面快取優先＋背景更新（stale-while-revalidate，以忽略查詢參數的路徑為 key；內容有改動即 postMessage `updated`，頁面提示「新版本已下載，下次打開即生效」；sw v9），縮短系統啟動畫面；其他靜態檔快取優先、Google Fonts SWR；GAS／匯率 API 不快取）；圖示 `icon.svg`／`icon-192/512.png`／`icon-maskable-512.png`／`apple-touch-icon.png` | ✅ |
 
 ## 介面版本（新設計為預設）
 - `index.html`＝新設計（預設，PWA 主畫面及捷徑打開此頁）；`classic.html`＝經典版（後備，亦是程式碼來源）；`next.html` 只會轉址到 `./`（保留舊書籤）
@@ -145,7 +145,8 @@
 - TOKEN 外洩：改指令碼屬性 `TOKEN` → 網頁設定頁輸入新 TOKEN（手機轉發器亦要更新），毋須重新部署
 
 ## 已知限制
-- 修改圖示／manifest 等靜態檔後，須把 `sw.js` 的 `VERSION` 加 1，否則手機會繼續用舊快取（HTML 頁面網絡優先，不受影響）
+- 修改圖示／manifest 等靜態檔後，須把 `sw.js` 的 `VERSION` 加 1，否則手機會繼續用舊快取；HTML 頁面（sw v9 起快取優先）更新後要**打開兩次**才生效（第一次背景下載並提示）
+- manifest `background_color`（系統啟動畫面底色）由 Chrome 更新 WebAPK 時才套用，可能要數日；重新安裝 App 即時生效
 - 固定項目只從輸入月份的「下個月」起自動新增，補登過往月份不會回補
 - GAS 每次讀寫約 1–3 秒延遲（讀取已由本機快取遮蓋：第二次起打開約 20ms 顯示）
 
@@ -156,6 +157,7 @@
   - 2026-11-27：Android 通知已允許（類別「支付寶通知」「AlipayHK」均開）；App 內「通知 → 設定」只有「清除全部通知」及「暫未有訂閱通知」，沒有交易推送開關。待用家實際付款測試是否彈出系統通知；如無，後備方案為待確認卡（AlipayHK 類）加「打開 AlipayHK」按鈕（Android intent，套件 `hk.alipay.wallet` 已由 Play 商店確認；只寫套件會轉到 Play 商店，改用 scheme `alipayhk://platformapi/startapp`，2026-11-27 用家實測可直接打開 AlipayHK）以便對照後手動填商戶；✅ 已加入（`payAppLink`／`PAY_APPS`，亦支援 WeChat `com.tencent.mm`，只在 Android 顯示）
   - 2026-11-30：WeChat Pay HK 付款後有系統通知，但只有標題「服務帳號」＋內文「WeChat Pay HK: WeChat Pay HK付款憑證」，**不含金額及商戶**（待用家確認展開後有否更多內容）。可用作「有付款發生」的訊號：10 分鐘內沒有對應銀行短訊（即錢包餘額付款）時，建立「WeChat Pay 付款（金額待填）」待確認卡，避免漏記；商戶仍需按「打開 WeChat」查看。✅ 已實作（API_VERSION 13，Tasker 方案 C）同日 Tasker 通知顯示「No active profiles (2 of 2 enabled)」＝ Tasker 常駐運作中
   - 2026-12-04 結論：用家實測 AlipayHK 付款**沒有系統通知** → AlipayHK 通知方案不可行，維持後備方案（AlipayHK 以信用卡付款令銀行短訊入待確認＋「打開 AlipayHK」按鈕對照商戶；錢包餘額付款須手動記帳）。AlipayHK 部分已結案，**只餘 WeChat：待用家在 Tasker 設定方案 C**（`TASKER.md` 四之二）並實測一次
+  - 2026-12-04：用家已在 Tasker 加入方案 C，但發覺 WeChat **未必每次付款都有通知**，正摸索哪種付款方式（錢包餘額／綁卡、付款碼／掃碼／App 內）才會出通知；待用家回報
   - 已知：OPPO Find X8 Ultra（ColorOS）會殺 Tasker，26/11 21:01 安信短訊因此漏收；已提供設定步驟（關「自動最佳化權限授權」、自動啟動、多工鎖定、關「休眠待機最佳化」、Tasker Run In Foreground）
 - 每次與用家對話開始時，如此項仍未解決，簡短提醒一次（現只需提醒 WeChat Tasker 方案 C）
 

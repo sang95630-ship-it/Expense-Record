@@ -3788,6 +3788,8 @@ window.addEventListener('online', flushQ);
 
 renderTabs(); renderDate(); updateSync(); setCur('HKD');
 setTimeout(() => { if ($('#remark').value && !cleanRemark()) $('#remark').value = ''; }, 800);
+// 頁面改為快取優先（sw.js）：背景下載到新版本時提示，下次打開即生效
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data?.type === 'updated') setTimeout(() => toast('新版本已下載，下次打開即生效', 3200), 2300); });
 if (!cfg.url) go('settings'); else {
   if (!applyLaunchParams()) go('input');
   flushQ(); flushSplits(); const booted = boot();
