@@ -117,7 +117,7 @@ action=inbox&token=%EXP_TOKEN&text=%body&sender=BOCHK&ts=%TIMES
 **2. 建立 Task「快速記帳」**
 - **Scene → Show Scene**
   - Name：`記帳面板`
-  - Display As：`Overlay, Blocking`（或 `Dialog, Dim Behind Heavy`）
+  - Display As：`Dialog, Dim Behind Heavy`（**不要用 Overlay**：Overlay 模式需要開啟 Tasker 無障礙服務，而且輸入備註時鍵盤可能無法輸入）
   - Vertical Position：`Bottom`
   - 勾選 **Show Exit Button** 取消（面板自帶「✕」）
 
