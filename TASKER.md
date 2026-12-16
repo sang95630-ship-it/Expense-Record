@@ -71,8 +71,8 @@ WeChat Pay HK 付款後，微信會彈出「服務帳號｜WeChat Pay HK: WeChat
 
 **PROFILES → ＋ → Event → UI → Notification**
 - Owner Application：`WeChat`
-- Title：`服務帳號`
-- Text：`*付款憑證*`
+- Title：留空（不同版本的微信標題不同）
+- Text：`*付款*`（錢包餘額及信用卡付款都會出「WeChat…付款…」通知；退款／收款通知會被伺服器略過）
 
 **新增 Task，命名為「付款訊號轉發」**（與「記帳轉發」相同，只改第 1 步及 Body）：
 1. **Variable Set**：Name `%body`，To `%evtprm3`（通知內文）
@@ -101,6 +101,35 @@ action=inbox&token=%EXP_TOKEN&text=%body&sender=BOCHK&ts=%TIMES
 ```
 
 如果通知內文被截短（只見「…」），改用 `%antext`。需要 Code.gs 版本 15。
+
+## 四之四、快速記帳面板（主畫面 Widget，方案 C）
+
+在主畫面放一個「＋ 記一筆」Widget，按下即從底部彈出記帳面板（類別、項目、數字鍵盤、備註、今天／昨天／前天），**毋須打開 App**。面板是 `quick.html`，由 Tasker 以浮動 Scene 顯示。
+
+**1. 建立 Scene**（Tasker → **SCENES** 分頁 → ＋，命名為 `記帳面板`）
+- 把 Scene 大小拉到**全螢幕闊、約 75% 高**
+- 加入一個 **WebView** 元素，填滿整個 Scene：
+  - Mode：`URI`
+  - Source：`https://<你的 GitHub 帳號>.github.io/Expense-Record/quick.html`（即 App 網址最後的 `index.html` 改為 `quick.html`）
+  - 勾選 **Allow Phone Access**（面板會讀取 `%EXP_URL`／`%EXP_TOKEN`，儲存後自動關閉面板）
+  - 勾選 **Allow JavaScript**（如有此選項）
+
+**2. 建立 Task「快速記帳」**
+- **Scene → Show Scene**
+  - Name：`記帳面板`
+  - Display As：`Overlay, Blocking`（或 `Dialog, Dim Behind Heavy`）
+  - Vertical Position：`Bottom`
+  - 勾選 **Show Exit Button** 取消（面板自帶「✕」）
+
+**3. 加入主畫面 Widget**
+- 長按主畫面 → 小工具 → **Tasker → Task Shortcut**（或 Widget v2）→ 選「快速記帳」→ 圖示可選 App 圖示，名稱「記一筆」
+
+**說明**
+- 只記港幣的「日常／其他」；旅遊（外幣、旅程）及固定項目請用 App
+- 儲存即送出，提示「✅ 已記」，3 秒內可按「復原」，之後面板自動關閉；繼續按面板可連續記下一筆
+- 沒有網絡時會暫存在面板內，下次打開面板自動補送
+- 如果 Allow Phone Access 讀不到變數，可改用 Source：`…/quick.html#u=<EXP_URL>&t=<EXP_TOKEN>`（# 後的內容不會送到伺服器，打開後即從網址列移除）
+- 想先試用：在手機 Chrome（已登入 App 的同一瀏覽器）直接打開 `quick.html`
 
 ## 五、測試
 

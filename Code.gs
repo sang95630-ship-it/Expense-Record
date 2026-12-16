@@ -538,7 +538,8 @@ const PARSERS = [
 const GENERIC = /ALIPAY|WECHAT\s*PAY|PAYME|OCTOPUS|八達通|KPAY|TAP\s*&?\s*GO|BOC\s*PAY|轉數快|FPS/i;
 /* 付款訊號（API_VERSION 13）：支付 App 的通知只表示「有付款」，不含金額（例如 WeChat Pay HK「付款憑證」）。
  * 收到後先記為 wait；SIGNAL_MINUTES 內有同平台的銀行短訊即視為已涵蓋（merged），否則於待確認顯示「金額待填」卡，避免錢包餘額付款漏記 */
-const SIGNALS = [{ re: /WeChat\s*Pay\s*HK.*付款憑證/i, name: 'WeChat Pay', card: /WECHAT|WEIXIN/i }];
+// 2026-12：用家確認錢包餘額及信用卡付款都會出「WeChat…付款…」通知（無商戶明細）；排除退款／收款
+const SIGNALS = [{ re: /^(?!.*(?:退款|收款|退回)).*WeChat.{0,24}付款/i, name: 'WeChat Pay', card: /WECHAT|WEIXIN/i }];
 const SIGNAL_MINUTES = 10;
 const DUP_MINUTES = 15; // 不同來源、同一港元金額、15 分鐘內 → 視為可能重複
 

@@ -89,6 +89,7 @@
 | + | 常用組合（方案 A，兩個版本共用）：新增支出頁頂部「常用」橫向列，按過往紀錄找出最常用「類別＋項目＋備註」（`comboList`：每筆 1 分，±2 小時時段 ×2，30 日內 ×1.5，最少 2 次，最多 5 個；來源為 `dataCache` 月份＋佇列，不計固定及分帳），一按即預選並聚焦金額（金額留空） | ✅ |
 | + | 主畫面長按捷徑（manifest `shortcuts`）：記餐飲（`?s=日常&i=餐飲`，直接聚焦金額）、待確認（`?p=inbox`）；圖示 `sc-*.png`；`sw.js` VERSION 升至 v2 | ✅ |
 | + | 主畫面圖示（方案 5 Liquid Glass：藍紫→藍綠漸變＋霧面玻璃＋白色 $）：`icon.svg`、`icon-192/512.png`（圓角透明）、`icon-maskable-512.png`／`apple-touch-icon.png`（滿版）；manifest 加 `id`；`sw.js` v7。設定頁「主畫面 App」卡：顯示是否以 App 方式開啟、Chrome `beforeinstallprompt` 時提供「安裝 App」按鈕；長按捷徑只在 Chrome「安裝應用程式」（WebAPK）後出現，iPhone 不支援 | ✅ |
+| + | 快速記帳面板（主畫面 Widget 方案 C）：`quick.html` 獨立頁（不經 build，毋須 index.html），由 Tasker Scene（WebView，Allow Phone Access）以浮動面板顯示；設定來源：Tasker `global('EXP_URL'/'EXP_TOKEN')` → 網址 `#u=&t=`（存 `quickCfg`）→ 同網域 `expenseCfg`；日常／其他 4 欄項目格（預設＋GET `items` 覆蓋，快取 `quickItems`，早／午／晚餐合併）、今天／昨天／前天、數字鍵盤（最多兩位小數）、備註＋常用備註（`quickRemarks`）；儲存直接 POST `add`（HKD），3 秒「復原」（`deleteRecord`）後 `destroyScene('記帳面板')`；網絡錯誤暫存 `quickQueue` 下次補送；深色模式；設定步驟見 `TASKER.md` 四之四 | ✅ |
 | + | PWA：`manifest.json` + `sw.js`（HTML 頁面快取優先＋背景更新（stale-while-revalidate，以忽略查詢參數的路徑為 key；內容有改動即 postMessage `updated`，頁面提示「新版本已下載，下次打開即生效」；sw v9），縮短系統啟動畫面；其他靜態檔快取優先、Google Fonts SWR；GAS／匯率 API 不快取）；圖示 `icon.svg`／`icon-192/512.png`／`icon-maskable-512.png`／`apple-touch-icon.png` | ✅ |
 
 ## 介面版本（新設計為預設）
@@ -158,6 +159,7 @@
   - 2026-11-30：WeChat Pay HK 付款後有系統通知，但只有標題「服務帳號」＋內文「WeChat Pay HK: WeChat Pay HK付款憑證」，**不含金額及商戶**（待用家確認展開後有否更多內容）。可用作「有付款發生」的訊號：10 分鐘內沒有對應銀行短訊（即錢包餘額付款）時，建立「WeChat Pay 付款（金額待填）」待確認卡，避免漏記；商戶仍需按「打開 WeChat」查看。✅ 已實作（API_VERSION 13，Tasker 方案 C）同日 Tasker 通知顯示「No active profiles (2 of 2 enabled)」＝ Tasker 常駐運作中
   - 2026-12-04 結論：用家實測 AlipayHK 付款**沒有系統通知** → AlipayHK 通知方案不可行，維持後備方案（AlipayHK 以信用卡付款令銀行短訊入待確認＋「打開 AlipayHK」按鈕對照商戶；錢包餘額付款須手動記帳）。AlipayHK 部分已結案，**只餘 WeChat：待用家在 Tasker 設定方案 C**（`TASKER.md` 四之二）並實測一次
   - 2026-12-04：用家已在 Tasker 加入方案 C，但發覺 WeChat **未必每次付款都有通知**，正摸索哪種付款方式（錢包餘額／綁卡、付款碼／掃碼／App 內）才會出通知；待用家回報
+  - 2026-12-16：用家確認 WeChat **錢包餘額及信用卡付款**都會彈出「WeChat…付款…」通知（無商戶明細）→ 方案 C 可行：`SIGNALS` 放寬為 `WeChat.{0,24}付款`（排除退款／收款），Tasker Text 改 `*付款*`；信用卡付款 10 分鐘內有短訊即 merged，餘額付款出「金額待填」卡。待用家部署 Code.gs v15 後實測一次
   - 已知：OPPO Find X8 Ultra（ColorOS）會殺 Tasker，26/11 21:01 安信短訊因此漏收；已提供設定步驟（關「自動最佳化權限授權」、自動啟動、多工鎖定、關「休眠待機最佳化」、Tasker Run In Foreground）
 - 每次與用家對話開始時，如此項仍未解決，簡短提醒一次（現只需提醒 WeChat Tasker 方案 C）
 

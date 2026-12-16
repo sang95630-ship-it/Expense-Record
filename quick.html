@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="zh-Hant"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>快速記帳</title>
+<!--
+  快速記帳面板（Widget 方案 C）
+  - 由 Tasker 的 Scene（WebView 元素）以浮動面板顯示在主畫面上，毋須打開 App；亦可直接用瀏覽器打開測試
+  - 設定來源（按次序）：Tasker 全域變數 %EXP_URL／%EXP_TOKEN（WebView 勾選 Allow Phone Access）→ 網址 #u=…&t=…（只存在本機，不會送到伺服器）
+    → 本機 quickCfg → 同網域的 App 設定 expenseCfg
+  - 只記港幣（日常／其他）；旅遊（外幣、旅程）及固定項目請用 App
+  - 送出失敗會暫存於本機（quickQueue），下次打開面板自動補送；伺服器以 ID 防重複
+-->
+<style>
+:root{--bg:#F2F4F7;--card:#fff;--ink:#1d2a31;--muted:#6b7d89;--fill:#F1F4F7;--a:#4F6BFF;--b:#2BB7C7;--line:#E3E8EC;--danger:#C2453B;--ok:#2E7D4F}
+@media (prefers-color-scheme:dark){:root{--bg:#000;--card:#1C1C1E;--ink:#F2F2F7;--muted:#98A2AB;--fill:#2C2C2E;--line:#38383A;--danger:#FF6B5E;--ok:#5FD08A}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:transparent;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang HK","Noto Sans TC",sans-serif;color:var(--ink);overscroll-behavior:none;user-select:none}
+body.browser{background:rgba(10,20,40,.4)}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-height:100%;background:var(--card);border-radius:28px 28px 0 0;padding:10px 14px calc(14px + env(safe-area-inset-bottom));
+  box-shadow:0 -10px 40px rgba(0,0,0,.18);display:flex;flex-direction:column;gap:9px;animation:up .32s cubic-bezier(.2,.9,.25,1)}
+body.tasker .sheet{top:0;border-radius:28px;box-shadow:none;animation:none}
+@keyframes up{from{transform:translateY(40px);opacity:0}}
+.grab{width:38px;height:5px;border-radius:3px;background:var(--line);margin:0 auto}
+.head{display:flex;align-items:center;gap:8px}
+.seg{flex:1;display:flex;background:var(--fill);border-radius:999px;padding:3px}
+.seg button{flex:1;border:0;background:none;color:var(--ink);font:inherit;font-size:13.5px;padding:7px 0;border-radius:999px}
+.seg button.on{background:var(--card);font-weight:700;box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.day{border:0;background:var(--fill);color:var(--ink);font:inherit;font-size:13px;font-weight:600;border-radius:999px;padding:8px 12px;white-space:nowrap}
+.day.past{background:#FFE6C2;color:#8A4B00}
+.x{border:0;background:var(--fill);color:var(--muted);width:34px;height:34px;border-radius:50%;font-size:16px}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.grid button{border:0;background:var(--fill);color:var(--ink);border-radius:14px;padding:7px 0 5px;display:flex;flex-direction:column;align-items:center;gap:2px;font:inherit;font-size:11.5px;font-weight:600;transition:transform .15s}
+.grid button:active{transform:scale(.94)}
+.grid button.on{background:color-mix(in srgb,var(--a) 14%,var(--card));box-shadow:inset 0 0 0 2px var(--a)}
+.grid img{width:26px;height:26px}.grid .em{font-size:22px;line-height:26px}
+.amt{display:flex;align-items:center;gap:10px;background:var(--fill);border-radius:16px;padding:6px 14px;min-height:54px}
+.amt .what{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:42%}
+.amt .val{margin-left:auto;font-size:28px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.amt .val small{font-size:15px;color:var(--muted);font-weight:600;margin-right:4px}
+.amt .val.zero{color:var(--muted)}
+.rm{border:0;background:var(--fill);border-radius:14px;padding:10px 14px;font:inherit;font-size:16px;color:var(--ink);width:100%;user-select:text}
+.rm::placeholder{color:var(--muted)}
+.rm:focus{outline:2px solid var(--a);outline-offset:-2px}
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;min-height:0}
+.chips:empty{display:none}
+.chips button{border:0;background:var(--fill);color:var(--ink);border-radius:999px;padding:6px 11px;font:inherit;font-size:12.5px;white-space:nowrap;flex:none}
+.kp{display:grid;grid-template-columns:repeat(3,1fr) 1.15fr;gap:6px}
+.kp button{border:0;background:var(--fill);color:var(--ink);border-radius:14px;height:46px;font:inherit;font-size:20px;font-weight:600;transition:transform .12s}
+.kp button:active{transform:scale(.95)}
+.kp .ok{grid-row:span 3;height:auto;background:linear-gradient(135deg,var(--a),var(--b));color:#fff;font-size:17px;font-weight:700}
+.kp .ok:disabled{opacity:.45}
+.kp .fn{font-size:14px}
+.toast{position:fixed;left:14px;right:14px;top:14px;z-index:5;background:var(--card);border-radius:20px;padding:12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.2);display:flex;align-items:center;gap:10px;font-size:14px;opacity:0;transform:translateY(-10px);transition:.25s;pointer-events:none}
+.toast.show{opacity:1;transform:none;pointer-events:auto}
+.toast b{flex:1}.toast button{border:0;background:none;color:var(--a);font:inherit;font-weight:700;padding:4px}
+.toast.err b{color:var(--danger)}
+.setup{padding:18px 6px;text-align:center;color:var(--muted);font-size:14px;line-height:1.6}
+</style></head>
+<body>
+<div class="sheet" id="sheet">
+  <div class="grab"></div>
+  <div class="head">
+    <div class="seg" id="seg"></div>
+    <button class="day" id="day" type="button">今天</button>
+    <button class="x" id="close" type="button" aria-label="關閉">✕</button>
+  </div>
+  <div class="grid" id="grid"></div>
+  <div class="amt"><span class="what" id="what">揀選項目</span><span class="val zero" id="val"><small>HK$</small>0</span></div>
+  <input class="rm" id="rm" type="text" placeholder="備註（可選）" autocomplete="off" enterkeyhint="done">
+  <div class="chips" id="chips"></div>
+  <div class="kp" id="kp">
+    <button>1</button><button>2</button><button>3</button><button class="ok" id="ok" disabled>儲存</button>
+    <button>4</button><button>5</button><button>6</button>
+    <button>7</button><button>8</button><button>9</button>
+    <button>.</button><button>0</button><button class="fn" data-k="del" aria-label="刪除">⌫</button><button class="fn" data-k="clr">清除</button>
+  </div>
+</div>
+<div class="toast" id="toast"><b id="toastTx"></b><button id="toastBtn" type="button" hidden></button></div>
+<script>
+'use strict';
+const $ = s => document.querySelector(s);
+const TK = typeof global === 'function'; // 在 Tasker WebView（Allow Phone Access）內執行
+document.body.classList.add(TK ? 'tasker' : 'browser');
+const ls = { get(k, d){ try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch(e){ return d; } },
+  set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} } };
+
+/* ---------- 設定 ---------- */
+function loadCfg(){
+  const tv = n => { try { const v = global(n); return v && !/^%/.test(v) ? v : ''; } catch(e){ return ''; } };
+  if (TK && tv('EXP_URL') && tv('EXP_TOKEN')) return { url:tv('EXP_URL'), token:tv('EXP_TOKEN') };
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get('u') && h.get('t')){ const c = { url:h.get('u'), token:h.get('t') }; ls.set('quickCfg', c); history.replaceState(null, '', location.pathname); return c; }
+  const q = ls.get('quickCfg', null); if (q && q.url) return q;
+  const app = ls.get('expenseCfg', null); if (app && app.url && app.token) return { url:app.url, token:app.token };
+  return null;
+}
+const cfg = loadCfg();
+
+/* ---------- 項目（與 App 預設相同；伺服器自訂項目會覆蓋） ---------- */
+const DEF = {
+  '日常': [['餐飲','🍽️'],['飲品','🧋'],['交通','🚇'],['零食','🍪'],['日用品','🧴'],['雜項','📦']],
+  '其他': [['衣服','👕'],['電器','🔌'],['娛樂','🎮'],['醫療','💊'],['禮物','🎁'],['運動','🏋️'],['教育','📚'],['補充品','🌿'],['其他','✨']]
+};
+const SECS = ['日常', '其他']; // 旅遊（外幣／旅程）及固定項目請用 App
+const IMG = new Set('2708 1f3e8 1f39f 1f684 1f363 1f6cd 1f6e1 1f9f3 1f37d 1f9cb 1f687 1f36a 1f9f4 1f4e6 1f3e0 1f4fa 1f3ab 1f4f1 1f310 1f4a1 1f3e2 1f455 1f50c 1f3ae 1f48a 1f381 1f3cb 1f4da 1f33f 2728 1f354 2615 1f37a 1f695 1f68c 26fd 1f6d2 1f3ac 1f43e 1f487'.split(' '));
+const emo = e => { const c = [...(e || '')].map(x => x.codePointAt(0).toString(16)).filter(x => x !== 'fe0f').join('-');
+  return IMG.has(c) ? `<img src="emoji/${c}.webp" alt="">` : `<span class="em">${e || '•'}</span>`; };
+const MEALS = ['早餐', '午餐', '晚餐'];
+function buildItems(srv){
+  const out = {};
+  SECS.forEach(s => {
+    let list = srv && srv[s] && srv[s].length ? srv[s].map(x => [String(x[0]), String(x[1] || '•')]) : DEF[s];
+    if (s === '日常'){ // 早／午／晚餐已合併為餐飲
+      const hasMeal = list.some(x => MEALS.includes(x[0]));
+      list = list.filter(x => !MEALS.includes(x[0]));
+      if (hasMeal && !list.some(x => x[0] === '餐飲')) list.unshift(['餐飲', '🍽️']);
+    }
+    out[s] = list;
+  });
+  return out;
+}
+let ITEMS = buildItems(ls.get('itemsCfg', null) || ls.get('quickItems', null));
+
+/* ---------- 狀態 ---------- */
+const st = { sec:'日常', item:null, amt:'', dayOff:0 };
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const dateOf = off => { const d = new Date(); d.setDate(d.getDate() - off); return ymd(d); };
+const money = n => Number(n).toLocaleString('en-US', { maximumFractionDigits:2 });
+const uid = () => crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2);
+const vibe = () => { try { navigator.vibrate && navigator.vibrate(8); } catch(e){} };
+
+function render(){
+  $('#seg').innerHTML = SECS.map(s => `<button type="button" class="${s === st.sec ? 'on' : ''}" data-s="${s}">${s}</button>`).join('');
+  $('#grid').innerHTML = ITEMS[st.sec].slice(0, 12).map(([n, e]) => `<button type="button" class="${n === st.item ? 'on' : ''}" data-i="${n}">${emo(e)}${n}</button>`).join('');
+  renderAmt(); renderChips();
+}
+function renderAmt(){
+  const v = $('#val'), n = Number(st.amt || 0);
+  v.innerHTML = `<small>HK$</small>${st.amt ? (st.amt.endsWith('.') ? money(Math.trunc(n)) + '.' : st.amt.includes('.') ? money(Math.trunc(n)) + '.' + st.amt.split('.')[1] : money(n)) : '0'}`;
+  v.classList.toggle('zero', !st.amt);
+  $('#what').textContent = st.item ? `${st.sec} · ${st.item}` : '揀選項目';
+  $('#ok').disabled = !(st.item && n > 0);
+  const day = $('#day'); day.textContent = st.dayOff === 0 ? '今天' : st.dayOff === 1 ? '昨天' : '前天'; day.classList.toggle('past', st.dayOff > 0);
+}
+// 常用備註：此面板記住的備註（每個項目最多 3 個，按次數）
+function renderChips(){
+  const log = ls.get('quickRemarks', {}), k = st.sec + '|' + st.item, m = log[k] || {};
+  $('#chips').innerHTML = st.item ? Object.entries(m).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([r]) => `<button type="button" data-r="${r.replace(/"/g, '&quot;')}">${r.replace(/</g, '&lt;')}</button>`).join('') : '';
+}
+function learn(sec, item, remark){
+  if (!remark) return; const log = ls.get('quickRemarks', {}), k = sec + '|' + item;
+  (log[k] = log[k] || {})[remark] = (log[k][remark] || 0) + 1; ls.set('quickRemarks', log);
+}
+
+$('#seg').addEventListener('click', e => { const b = e.target.closest('[data-s]'); if (!b) return; vibe(); st.sec = b.dataset.s; st.item = null; render(); });
+$('#grid').addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (!b) return; vibe(); st.item = b.dataset.i; render(); });
+$('#chips').addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (!b) return; vibe(); $('#rm').value = b.dataset.r; });
+$('#day').addEventListener('click', () => { vibe(); st.dayOff = (st.dayOff + 1) % 3; renderAmt(); });
+$('#kp').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.id === 'ok') return; vibe();
+  const k = b.dataset.k || b.textContent;
+  if (k === 'del') st.amt = st.amt.slice(0, -1);
+  else if (k === 'clr') st.amt = '';
+  else if (k === '.'){ if (!st.amt.includes('.')) st.amt = (st.amt || '0') + '.'; }
+  else if (/^\d$/.test(k)){
+    const [i, d] = st.amt.split('.');
+    if (d != null && d.length >= 2) return;           // 最多兩位小數
+    if (d == null && (i || '').length >= 7) return;   // 最多 9,999,999
+    st.amt = st.amt === '0' ? k : st.amt + k;
+  }
+  renderAmt();
+});
+$('#rm').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
+
+/* ---------- 送出（失敗暫存 quickQueue，下次打開補送） ---------- */
+async function post(body){
+  const r = await fetch(cfg.url, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' }, body:JSON.stringify({ token:cfg.token, ...body }) });
+  const j = await r.json(); if (!j.ok) throw new Error(j.error || '寫入失敗'); return j;
+}
+const getQ = () => ls.get('quickQueue', []), setQ = q => ls.set('quickQueue', q);
+async function flush(){
+  if (!cfg) return 0; let n = 0;
+  for (const rec of getQ()){
+    try { await post({ action:'add', ...rec }); } catch(e){ if (e instanceof TypeError) break; } // 網絡錯誤：留待下次；伺服器拒絕：放棄
+    setQ(getQ().filter(x => x.id !== rec.id)); n++;
+  }
+  return n;
+}
+let toastT;
+function toast(msg, { err = false, btn = '', fn = null, ms = 2600 } = {}){
+  const t = $('#toast'); $('#toastTx').textContent = msg; t.classList.toggle('err', err);
+  const b = $('#toastBtn'); b.hidden = !btn; b.textContent = btn; b.onclick = fn;
+  t.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), ms);
+}
+let closeT;
+function close(){
+  clearTimeout(closeT);
+  if (TK){ try { destroyScene(global('QUICK_SCENE') || '記帳面板'); return; } catch(e){} try { exit(); return; } catch(e){} }
+  if (history.length > 1) history.back(); else location.href = './';
+}
+function reset(){ st.item = null; st.amt = ''; st.dayOff = 0; $('#rm').value = ''; render(); }
+
+$('#ok').addEventListener('click', async () => {
+  if (!cfg) return toast('未連結記帳簿：請在 Tasker 設定 %EXP_URL 及 %EXP_TOKEN', { err:true, ms:4000 });
+  const amt = Math.round(Number(st.amt) * 100) / 100; if (!(st.item && amt > 0)) return;
+  vibe();
+  const rec = { id:uid(), date:dateOf(st.dayOff), section:st.sec, item:st.item, amount:amt, remark:$('#rm').value.trim(),
+    currency:'HKD', fxRate:1, origAmount:amt };
+  learn(rec.section, rec.item, rec.remark);
+  const what = `${rec.item} HK$${money(amt)}${st.dayOff ? `（${st.dayOff === 1 ? '昨天' : '前天'}）` : ''}`;
+  reset(); $('#ok').disabled = true;
+  try {
+    await post({ action:'add', ...rec });
+    toast(`✅ 已記：${what}`, { btn:'復原', ms:3000, fn: async () => {
+      clearTimeout(closeT); toast('復原中…');
+      try { await post({ action:'deleteRecord', id:rec.id }); toast('已復原'); } catch(e){ toast('未能復原：' + e.message, { err:true }); }
+    } });
+    closeT = setTimeout(close, 3100); // 留時間按「復原」；按其他位置可繼續記下一筆
+  } catch(e){
+    if (e instanceof TypeError){ setQ([...getQ(), rec]); toast(`已暫存：${what}，下次打開面板自動補送`, { err:true, ms:3500 }); }
+    else toast('未能儲存：' + e.message, { err:true, ms:4000 });
+  }
+});
+// 繼續操作即取消自動關閉
+document.addEventListener('pointerdown', e => { if (!e.target.closest('#toast')) clearTimeout(closeT); }, true);
+$('#close').addEventListener('click', close);
+
+/* ---------- 啟動 ---------- */
+render();
+if (!cfg){
+  $('#grid').insertAdjacentHTML('beforebegin', '<div class="setup">未連結記帳簿。<br>請在 Tasker 設定 <b>%EXP_URL</b> 及 <b>%EXP_TOKEN</b>，並於 WebView 勾選 Allow Phone Access；<br>或在已登入的 App 同一瀏覽器打開此頁。</div>');
+} else {
+  flush().then(n => { if (n) toast(`已補送 ${n} 筆暫存紀錄`); });
+  // 背景更新自訂項目（不阻擋操作）
+  const u = new URL(cfg.url); u.searchParams.set('action', 'items'); u.searchParams.set('token', cfg.token);
+  fetch(u).then(r => r.json()).then(j => { if (!j.ok) return; ls.set('quickItems', j.items || {});
+    const n = buildItems(j.items); if (JSON.stringify(n) !== JSON.stringify(ITEMS)){ ITEMS = n; if (!ITEMS[st.sec].some(x => x[0] === st.item)) st.item = null; render(); } }).catch(() => {});
+}
+</script>
+</body></html>
