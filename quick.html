@@ -81,14 +81,21 @@ body.tasker .sheet{top:0;border-radius:28px;box-shadow:none;animation:none}
 <script>
 'use strict';
 const $ = s => document.querySelector(s);
-const TK = typeof global === 'function'; // 在 Tasker WebView（Allow Phone Access）內執行
+// Tasker WebView（Allow Phone Access）：函數可能是全域（global()）或掛在 tk 物件（tk.global()），兩種都支援
+const TKO = typeof window.tk === 'object' && window.tk ? window.tk : null;
+const tkFn = n => TKO && typeof TKO[n] === 'function' ? TKO[n].bind(TKO) : typeof window[n] === 'function' && n !== 'close' ? window[n] : null;
+const TK = !!(tkFn('global') || tkFn('destroyScene'));
+// 在 App 內嵌 WebView（例如 Tasker Scene）但沒有 Tasker 函數：網頁無法自行關閉面板，改為按返回鍵或面板外關閉
+const WV = !TK && /; wv\)/.test(navigator.userAgent);
+const canClose = TK ? !!tkFn('destroyScene') || !!tkFn('exit') : !WV;
 document.body.classList.add(TK ? 'tasker' : 'browser');
 const ls = { get(k, d){ try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch(e){ return d; } },
   set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch(e){} } };
 
 /* ---------- 設定 ---------- */
 function loadCfg(){
-  const tv = n => { try { const v = global(n); return v && !/^%/.test(v) ? v : ''; } catch(e){ return ''; } };
+  const g = tkFn('global');
+  const tv = n => { for (const k of [n, '%' + n]) { try { const v = g && g(k); if (v && !/^%/.test(v)) return String(v); } catch(e){} } return ''; };
   if (TK && tv('EXP_URL') && tv('EXP_TOKEN')) return { url:tv('EXP_URL'), token:tv('EXP_TOKEN') };
   const h = new URLSearchParams(location.hash.slice(1));
   if (h.get('u') && h.get('t')){ const c = { url:h.get('u'), token:h.get('t') }; ls.set('quickCfg', c); history.replaceState(null, '', location.pathname); return c; }
@@ -198,7 +205,7 @@ function toast(msg, { err = false, btn = '', fn = null, ms = 2600 } = {}){
 let closeT;
 function close(){
   clearTimeout(closeT);
-  if (TK){ try { destroyScene(global('QUICK_SCENE') || '記帳面板'); return; } catch(e){} try { exit(); return; } catch(e){} }
+  if (TK){ const d = tkFn('destroyScene'), x = tkFn('exit'); try { if (d){ d('記帳面板'); return; } } catch(e){} try { if (x){ x(); return; } } catch(e){} }
   if (history.length > 1) history.back(); else location.href = './';
 }
 function reset(){ st.item = null; st.amt = ''; st.dayOff = 0; $('#rm').value = ''; render(); }
@@ -218,7 +225,7 @@ $('#ok').addEventListener('click', async () => {
       clearTimeout(closeT); toast('復原中…');
       try { await post({ action:'deleteRecord', id:rec.id }); toast('已復原'); } catch(e){ toast('未能復原：' + e.message, { err:true }); }
     } });
-    closeT = setTimeout(close, 3100); // 留時間按「復原」；按其他位置可繼續記下一筆
+    if (canClose) closeT = setTimeout(close, 3100); // 留時間按「復原」；按其他位置可繼續記下一筆
   } catch(e){
     if (e instanceof TypeError){ setQ([...getQ(), rec]); toast(`已暫存：${what}，下次打開面板自動補送`, { err:true, ms:3500 }); }
     else toast('未能儲存：' + e.message, { err:true, ms:4000 });
@@ -227,11 +234,13 @@ $('#ok').addEventListener('click', async () => {
 // 繼續操作即取消自動關閉
 document.addEventListener('pointerdown', e => { if (!e.target.closest('#toast')) clearTimeout(closeT); }, true);
 $('#close').addEventListener('click', close);
+if (!canClose) $('#close').hidden = true; // 按返回鍵或面板外即關閉
 
 /* ---------- 啟動 ---------- */
 render();
 if (!cfg){
-  $('#grid').insertAdjacentHTML('beforebegin', '<div class="setup">未連結記帳簿。<br>請在 Tasker 設定 <b>%EXP_URL</b> 及 <b>%EXP_TOKEN</b>，並於 WebView 勾選 Allow Phone Access；<br>或在已登入的 App 同一瀏覽器打開此頁。</div>');
+  const diag = TK ? '已偵測到 Tasker，但讀不到 %EXP_URL／%EXP_TOKEN' : '未偵測到 Tasker 函數（Allow Phone Access 未開或不支援）';
+  $('#grid').insertAdjacentHTML('beforebegin', `<div class="setup">未連結記帳簿（${diag}）。<br>請把 WebView 的 Source 改為<br><b>…/quick.html#u=%EXP_URL&amp;t=%EXP_TOKEN</b><br>打開一次後會記住，之後不帶參數亦可。</div>`);
 } else {
   flush().then(n => { if (n) toast(`已補送 ${n} 筆暫存紀錄`); });
   // 背景更新自訂項目（不阻擋操作）

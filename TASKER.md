@@ -128,7 +128,7 @@ action=inbox&token=%EXP_TOKEN&text=%body&sender=BOCHK&ts=%TIMES
 - 只記港幣的「日常／其他」；旅遊（外幣、旅程）及固定項目請用 App
 - 儲存即送出，提示「✅ 已記」，3 秒內可按「復原」，之後面板自動關閉；繼續按面板可連續記下一筆
 - 沒有網絡時會暫存在面板內，下次打開面板自動補送
-- 如果 Allow Phone Access 讀不到變數，可改用 Source：`…/quick.html#u=<EXP_URL>&t=<EXP_TOKEN>`（# 後的內容不會送到伺服器，打開後即從網址列移除）
+- 面板顯示「未連結記帳簿」（Tasker WebView 未必提供讀取變數的函數）：把 Source 改為 `https://<帳號>.github.io/Expense-Record/quick.html#u=%EXP_URL&t=%EXP_TOKEN`，Tasker 會代入兩個變數；# 後的內容不會送到伺服器，打開後即從網址列移除，並記在面板本機（`quickCfg`）
 - 想先試用：在手機 Chrome（已登入 App 的同一瀏覽器）直接打開 `quick.html`
 
 ## 五、測試
