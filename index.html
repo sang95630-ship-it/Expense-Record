@@ -1477,7 +1477,16 @@ function dayRollover(){
   refresh();
 }
 setInterval(dayRollover, 60000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden){ dayRollover(); flushQ(); loadInbox(); } });
+// 回到前台：背景更新本月紀錄（快速記帳面板、通知自動入帳等直接寫入 Sheet 的紀錄），有改動才重畫；最少相隔 60 秒
+let fgAt = Date.now();
+function fgRefresh(){
+  const ym = todayStr().slice(0,7);
+  if (!cfg.url || Date.now() - fgAt < 60000 || !S.cache[ym]) return; fgAt = Date.now();
+  revalDone.delete('m:' + ym);
+  revalidate('m:' + ym, () => get({action:'list', month:ym}).then(j => (j.rows = normRows(j.rows), learnRemarks(j.rows), j.rows)),
+    fresh => { S.cache[ym] = applyOps(fresh, ym); dropSummary(); }, S.cache[ym]);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden){ dayRollover(); flushQ(); loadInbox(); fgRefresh(); } });
 // 手動同步：送出本機未同步紀錄，再重新讀取 Google Sheet 最新資料
 async function manualSync(){
   const btn = $('#syncBtn');

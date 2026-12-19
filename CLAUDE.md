@@ -55,6 +55,7 @@
 | + | 選擇類別後，鍵盤彈出時自動向下捲，令「確認」（儲存支出）按鈕位於鍵盤上方（`visualViewport` resize + `keepSaveVisible()`；頁面太短時臨時加底部空白）；儲存後收起鍵盤並平滑捲回頂部；「已儲存」提示顯示項目＋金額（外幣附 ≈HK$，非今天附日期），顯示 3.2 秒；提示旁「復原」按鈕（↶ 圖示＋倒數圈，aria-label「復原」）：新紀錄於 `hold` 暫緩同步約 3.5 秒，復原即從佇列移除並把內容填回表格 | ✅ |
 | + | 本機資料快取（stale-while-revalidate）：每月紀錄（最多 8 個月）、固定項目、趨勢數據存於 localStorage `dataCache`；打開時即時顯示上次資料，背景更新（每項每次使用一次，`revalidate`），有改動才重畫，期間頂部顯示「更新中…」；寫入後經 `S.cache`（Proxy）刪除／`dropFixed()`／`dropSummary()`／`resetCache()` 同時刪除本機副本，下次直接取最新 | ✅ |
 | + | 預先載入：啟動 1.5 秒後載入上兩個月、固定項目及趨勢數據；切換月份時預取相鄰月份 | ✅ |
+| + | 回到前台自動更新（`fgRefresh`，visibilitychange）：本月紀錄已載入時，相隔 ≥60 秒即背景重新讀取本月（`revalidate`，有改動才重畫並 `dropSummary`），令快速記帳面板／通知自動入帳等直接寫入 Sheet 的紀錄毋須按「同步」即出現 | ✅ |
 | + | 伺服器快取（D，API_VERSION 11）：Code.gs `recRows_()` 把 Records 整表讀取結果存於 CacheService（每段 ≤30,000 字元，6 小時），以「世代」`rec_gen` 防讀寫競爭；任何 doPost 寫入、`monthlyJob`、Sheet 手動修改（簡單觸發器 `onEdit`）及前端「同步」（`info&fresh=1`）即失效；日期欄先轉文字避免 UTC 差一日；list／summary／search／trips／export 共用 | ✅ |
 | + | 搜尋載入更多（E）：`search` 加 `off`（每次 300 筆）及 `more`；結果底「載入更多（尚有 N 筆）」接續 | ✅ |
 | + | 在另一部裝置登入（F）：設定頁「顯示 QR code」（`qrcode.min.js`，qrcode-generator 2.0.4 MIT，按需載入，1 分鐘自動隱藏）／「複製連結」，連結為 `./#setup=<base64url({u,t})>`；打開時以 `ask()` 確認後自動填入並測試，網址列的 # 部分立即移除；體驗版隱藏 | ✅ |
