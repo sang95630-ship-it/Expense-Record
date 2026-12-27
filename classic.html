@@ -508,6 +508,12 @@ a{color:inherit}
 .sp-set{margin-top:10px;padding:10px 12px 4px;border:1px solid var(--line);border-radius:12px}
 .sp-seth{display:flex;align-items:baseline;gap:8px;font-size:14px;padding-bottom:4px}
 .sp-seth .small{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sp-w{padding:10px 0;border-top:1px solid var(--line);font-size:14px}
+.sp-wh{display:flex;justify-content:space-between;gap:8px;font-variant-numeric:tabular-nums}
+.sp-w dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:6px 0 0;font-size:13px;line-height:1.5}
+.sp-w dt{color:var(--muted)}.sp-w dd{margin:0;font-variant-numeric:tabular-nums}
+.sp-wi{margin:4px 0 10px;line-height:1.5}
+.sp-via{margin:8px 0 0;padding:8px 10px;border-radius:10px;background:var(--surface-2);font-size:13px;line-height:1.5}
 .sp-merge{width:100%;margin-top:10px;padding:10px;font-size:14px}
 .sp-tx .amt{margin-left:auto;font-weight:600;font-variant-numeric:tabular-nums}
 .sp-tx .sp-chip{padding:6px 12px;font-size:13px;min-height:34px}
@@ -2362,6 +2368,35 @@ function spSplitPlan(sp, c){
   const y = spClone(sp); y.data.expenses.forEach(e => e.g = Math.max(0, payers.indexOf(e.payer)) + 1);
   return { n:payers.length, gs:y.data.expenses.map(e => e.g), tx:spCalc(y).tx.length };
 }
+/* 解說「為何這樣轉」：逐人列出 應付組成 → 本來逐筆找付款人要付／收誰 → 合併後實際轉帳；轉給自己沒有欠款的人時標示「代轉」。
+   資料由 spWhy 計算（供測試核對），一套只有一個付款人時不需要解說 */
+function spWhy(sp, c, s){
+  const P = sp.data.people, ex = sp.data.expenses, debt = {}; // debt[欠款人][付款人]：逐筆計算的原本欠款
+  P.forEach(p => debt[p] = {});
+  s.idx.forEach(i => { const y = ex[i].payer; P.forEach(p => { const v = c.per[i].share[p]; if (p !== y && v > 0) debt[p][y] = (debt[p][y] || 0) + v; }); });
+  const direct = P.reduce((a,p) => a + Object.keys(debt[p]).length, 0);
+  if (new Set(s.idx.map(i => ex[i].payer)).size < 2 || !s.tx.length) return null;
+  const rows = P.map(p => ({ p,
+    items:s.idx.filter(i => c.per[i].share[p] > 0).map(i => ({ n:ex[i].desc || `支出 ${i + 1}`, v:c.per[i].share[p] })),
+    owe:s.owe[p], paid:s.idx.reduce((a,i) => a + (ex[i].payer === p ? c.per[i].T : 0), 0),
+    pay:Object.entries(debt[p]).map(([q,v]) => ({ q, v })), get:P.filter(q => debt[q][p]).map(q => ({ q, v:debt[q][p] })),
+    out:s.tx.filter(x => x.from === p).map(x => ({ q:x.to, v:x.amt, via:!debt[p][x.to] })), in:s.tx.filter(x => x.to === p).map(x => ({ q:x.from, v:x.amt })) }))
+    .filter(r => r.owe || r.paid);
+  return { direct, rows };
+}
+function spWhyHtml(sp, c, s){
+  const w = spWhy(sp, c, s); if (!w) return '';
+  const M = v => spMoney(v, c.unit, sp.currency), li = (verb, a) => a.map(x => `${verb} ${esc(x.q)} ${M(x.v)}`).join('、');
+  const rows = w.rows.map(r => {
+    const net = r.paid - r.owe, via = r.out.filter(x => x.via), was = r.pay.map(x => esc(x.q)).join('、');
+    const before = [li('付', r.pay), li('收', r.get)].filter(Boolean).join('；'), after = [li('付', r.out), li('收', r.in)].filter(Boolean).join('；');
+    return `<div class="sp-w"><div class="sp-wh"><b>${esc(r.p)}</b><span class="${net > 0 ? 'st-ok-t' : net < 0 ? 'st-warn-t' : 'muted'}">${net ? `${net > 0 ? '應收' : '應付'}淨額 ${M(Math.abs(net))}` : '剛好抵銷'}</span></div>
+      <dl><dt>份額</dt><dd>${r.items.length ? r.items.map(x => `${esc(x.n)} ${M(x.v)}`).join(' ＋ ') + (r.items.length > 1 ? ` ＝ ${M(r.owe)}` : '') : '沒有參與'}${r.paid ? `；已付 ${M(r.paid)}` : ''}</dd>
+      <dt>本來</dt><dd>${before || '不用轉帳'}</dd><dt>合併後</dt><dd><b>${after || '不用轉帳'}</b></dd></dl>
+      ${via.length ? `<p class="sp-via">${via.map(x => `沒有參與 ${esc(x.q)} 付的支出，但 ${esc(x.q)} 仍有錢未收齊，所以由 ${esc(r.p)} 直接付給 ${esc(x.q)}`).join('；')}，代替${was ? `付給 ${was}` : '原本的轉帳'}。${esc(r.p)} 要付的淨額不變。</p>` : ''}</div>`; }).join('');
+  return `<details class="anim raw sp-why" data-spwhy="${s.g}"${(S.spWhy || {})[s.g] ? ' open' : ''}><summary>為何這樣轉？逐人解說 ${FOLD_BTN}</summary><div>
+    <p class="muted small sp-wi">逐筆找付款人要 ${w.direct} 筆轉帳。先把每人「已付」減「份額」得出淨額，再由應付的人直接轉給應收的人，${s.tx.length < w.direct ? `減至 ${s.tx.length} 筆` : `仍是 ${s.tx.length} 筆`}。每人的淨額不變。</p>${rows}</div></details>`;
+}
 // 改變分套：轉帳安排隨之不同，已清數標記一律重設，避免金額剛好相同而誤標
 function spRegroup(gs){
   const sp = S.spEdit; sp.data.expenses.forEach((e,i) => e.g = gs[i]);
@@ -2594,10 +2629,10 @@ function spRenderRes(){
       <div><button class="primary" type="button" id="spSplitGo">拆開</button><button class="ghost" type="button" id="spSplitNo">保持合併</button></div></div>` : ''}
     ${c.split ? `<div class="sp-sub">分 ${c.sets.length} 套計算，互不抵銷（共 ${c.tx.length} 筆轉帳）</div>
       ${c.sets.map(s => `<div class="sp-set"><div class="sp-seth"><b>第 ${s.no} 套</b><span class="muted small">${s.idx.map(i => esc(sp.data.expenses[i].desc || `支出 ${i + 1}`)).join('、')}</span><span class="num">${M(s.total)}</span></div>
-        ${s.tx.length ? s.tx.map(t => spTxHtml(t, M)).join('') : '<p class="muted small">不需要轉帳。</p>'}</div>`).join('')}
+        ${s.tx.length ? s.tx.map(t => spTxHtml(t, M)).join('') : '<p class="muted small">不需要轉帳。</p>'}${spWhyHtml(sp, c, s)}</div>`).join('')}
       <button class="ghost sp-merge" type="button" id="spMerge">改回合併計算</button>`
     : `<div class="sp-sub">建議轉帳（${c.tx.length} 筆${c.tx.length > 1 && c.optimal ? '，已是最少次數' : ''}）</div>
-    ${c.tx.length ? c.tx.map(t => spTxHtml(t, M)).join('') : '<p class="muted small">不需要轉帳。</p>'}`}`;
+    ${c.tx.length ? c.tx.map(t => spTxHtml(t, M)).join('') : '<p class="muted small">不需要轉帳。</p>'}${spWhyHtml(sp, c, c.sets[0])}`}`;
 }
 // 複製文字（英文、精簡，日期 DD/MM）：標題、合計、各筆支出（多於一筆時）、各人應付、轉帳
 function spText(sp, c){
@@ -2676,6 +2711,8 @@ async function spSave(confirmIt){
   toast(`已確認${mine ? `，${SPLIT_REMIND_DAYS} 日後仍未清數會經 Signal 提醒` : c.tx.length ? '（不涉及你，不會提醒）' : ''}`, 3600);
 }
 const spBody = $('#spBody');
+// 解說展開狀態：輸入金額會重畫結果，記住已展開的套
+spBody.addEventListener('toggle', e => { const k = e.target.dataset?.spwhy; if (k) (S.spWhy = S.spWhy || {})[k] = e.target.open; }, true);
 spBody.addEventListener('input', e => {
   const t = e.target, sp = S.spEdit; if (!sp || t.tagName === 'SELECT') return;
   if (t.dataset.sp){
