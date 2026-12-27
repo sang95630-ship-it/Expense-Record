@@ -520,6 +520,11 @@ a{color:inherit}
 .sp-w dt{color:var(--muted)}.sp-w dd{margin:0;font-variant-numeric:tabular-nums}
 .sp-wi{margin:4px 0 10px;line-height:1.5}
 .sp-via{margin:8px 0 0;padding:8px 10px;border-radius:10px;background:var(--surface-2);font-size:13px;line-height:1.5}
+.spi-view{max-height:56vh;overflow:auto;border-radius:16px;background:var(--surface-2);margin:8px 0 12px;-webkit-overflow-scrolling:touch}
+.spi-view img{display:block;width:100%;height:auto}
+.spi-opt{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.spi-opt .seg{flex:0 0 auto}.spi-opt .seg button{padding:7px 14px}
+#spImgOverlay .row-btns{display:flex;gap:10px}#spImgOverlay .row-btns .primary{flex:1.7}#spImgOverlay .row-btns .ghost{flex:1}
 .sp-merge{width:100%;margin-top:10px;padding:10px;font-size:14px}
 .sp-tx .amt{margin-left:auto;font-weight:600;font-variant-numeric:tabular-nums}
 .sp-tx .sp-chip{padding:6px 12px;font-size:13px;min-height:34px}
@@ -1136,6 +1141,15 @@ html[data-intro="short"] #intro{animation:inFade .25s .15s ease-in both}
 </div>
 
 <!-- Record editor -->
+<div class="overlay" id="spImgOverlay">
+  <div class="sheet" role="dialog" aria-label="分享分帳">
+    <div class="sheet-head"><strong>分享分帳</strong><button class="link-btn" id="spImgClose" type="button">關閉</button></div>
+    <div class="spi-view"><img id="spImg" alt="分帳圖片預覽"></div>
+    <div class="spi-opt"><div class="seg" id="spImgLang"><button type="button" data-l="zh">中文</button><button type="button" data-l="en">English</button></div><button class="link-btn" id="spImgText" type="button">複製文字版</button></div>
+    <div class="row-btns"><button class="ghost" id="spImgCopy" type="button">複製圖片</button><button class="primary" id="spImgShare" type="button">傳送到對話</button></div>
+  </div>
+</div>
+
 <div class="overlay" id="recOverlay">
   <div class="sheet" role="dialog" aria-label="修改紀錄">
     <div class="sheet-head">
@@ -2999,8 +3013,8 @@ function spRenderEd(){
     <div class="row-btns sp-btns" style="margin-top:12px"><button class="ghost" type="button" id="spCancel">取消</button>
       <button class="${sp.status === 'open' ? 'ghost' : 'primary'}" type="button" id="spSave">儲存</button>
       ${sp.status === 'open' ? '<button class="primary" type="button" id="spSettle">確認</button>' : ''}
-      <button class="ghost sp-copy" type="button" id="spCopy" aria-label="複製文字" title="複製文字（可貼到 WhatsApp）"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm0 16H8V7h11v14z"/></svg></button></div>
-    ${sp.status === 'open' ? `<p class="hint small" style="margin:8px 4px">「確認」後開始追收：${SPLIT_REMIND_DAYS} 日後仍有涉及你的轉帳未清，會經 Signal 提醒你一次。右邊圖示可複製文字貼到 WhatsApp。</p>` : sp.settledAt ? `<p class="hint small" style="margin:8px 4px">已於 ${relTime(sp.settledAt)}確認。</p>` : ''}
+      <button class="ghost sp-copy" type="button" id="spCopy" aria-label="分享圖片" title="分享圖片（WhatsApp／Signal）"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4"/><circle cx="9" cy="9" r="1.7"/><path d="M4 17l4.6-4.4a1.6 1.6 0 0 1 2.2 0L18.5 20"/><path d="M13.5 14.8l1.7-1.6a1.6 1.6 0 0 1 2.2 0l3 2.8"/></svg></button></div>
+    ${sp.status === 'open' ? `<p class="hint small" style="margin:8px 4px">「確認」後開始追收：${SPLIT_REMIND_DAYS} 日後仍有涉及你的轉帳未清，會經 Signal 提醒你一次。右邊圖示可把結果製成圖片，傳到 WhatsApp／Signal。</p>` : sp.settledAt ? `<p class="hint small" style="margin:8px 4px">已於 ${relTime(sp.settledAt)}確認。</p>` : ''}
     ${exists ? '<button class="ghost sp-del" type="button" id="spDel">刪除此分帳（連同記帳紀錄）</button>' : ''}`;
   $('#spBody [data-sp="currency"]').value = sp.currency;
   spRenderRes();
@@ -3094,12 +3108,98 @@ function spCheck(sp){
     : sp.currency !== 'HKD' && !(sp.fxRate > 0) ? '請輸入有效匯率' : '';
   return { c, err };
 }
-// 複製文字：不儲存，以編輯中的內容產生
+/* 分享圖片：以 canvas 繪製獨立設計的卡片（不是畫面截圖），固定淺色、540 單位闊 ×2。
+   內容：標題及合計 → 轉帳（按收款人分卡）→ 各筆支出 → 各人已付／應夾／找數；分開找數時按組分段；不含解說 */
+const SPI_T = {
+  zh:{ total:'合計', ppl:n => `${n} 人`, by:x => `${x} 付款`, payTo:x => `付給 ${x}`, get:'共收', exp:'支出', all:'全部人', name:'', paid:'已付', share:'應夾', net:'找數', recv:'收回', pay:'付', none:'不用轉帳', round:'轉帳已四捨五入至整數', title:'分帳', item:i => `支出 ${i}` },
+  en:{ total:'Total', ppl:n => `${n} people`, by:x => `Paid by ${x}`, payTo:x => `Pay ${x}`, get:'Total', exp:'Expenses', all:'Everyone', name:'', paid:'Paid', share:'Share', net:'Balance', recv:'Gets', pay:'Owes', none:'No transfers needed', round:'Transfers rounded to whole dollars', title:'Split', item:i => `Item ${i}` } };
+const SPI_AV = ['#4F6BFF','#1E9FB0','#8A5CFF','#D9642B','#2F9461','#C93A6E','#A87708','#5C6B7A'];
+function spCard(sp, c, lang){
+  const T = SPI_T[lang] || SPI_T.zh, W = 540, X = 24, IW = W - X * 2, P = sp.data.people, E = sp.data.expenses, N = q => q === ME ? spMeName() : q, M = v => spMoney(v, c.unit, sp.currency).replace(/^HK\$ /, 'HK$').replace(/^(\D+) (?=[\d-])/, '$1');
+  const F = (w, s) => `${w} ${s}px system-ui,-apple-system,"Noto Sans HK","Noto Sans TC","Noto Sans CJK TC","PingFang HK",sans-serif`;
+  const [, mm, dd] = sp.date.split('-'), d = `${dd}/${mm}`, ink = '#1B2733', mut = '#6B7A89', line = '#E6EBF1';
+  const title = /^分帳 \d\d\/\d\d$/.test(sp.name) || !sp.name.trim() ? T.title : sp.name.trim(), nm = i => String(E[i].desc || '').trim() || T.item(i + 1);
+  // 同一段程式執行兩次：第一次量度高度，第二次真正繪畫
+  const draw = (g, H) => {
+    const fit = (s, w) => { if (g.measureText(s).width <= w) return s; while (s && g.measureText(s + '…').width > w) s = s.slice(0, -1); return s + '…'; };
+    const tx = (s, x, y, font, col, al = 'left', w) => { g.font = font; g.fillStyle = col; g.textAlign = al; g.textBaseline = 'middle'; s = w ? fit(s, w) : s; g.fillText(s, x, y); return g.measureText(s).width; };
+    const amt = (s, x, y, wt, size, col, w) => { while (size > 9 && (g.font = F(wt, size), g.measureText(s).width > w)) size -= .5; tx(s, x, y, F(wt, size), col, 'right'); }; // 金額過長時縮小字體，不截斷
+    const box = (x, y, w, h, r, col) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fillStyle = col; g.fill(); };
+    const card = (y, h) => { g.save(); g.shadowColor = 'rgba(40,60,100,.10)'; g.shadowBlur = 28; g.shadowOffsetY = 6; box(X, y, IW, h, 22, '#fff'); g.restore(); };
+    const av = (q, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = SPI_AV[P.indexOf(q) % SPI_AV.length]; g.fill(); tx([...N(q)][0].toUpperCase(), x, y + 1, F(700, r), '#fff', 'center'); };
+    const rule = (y, x = X + 20) => { g.fillStyle = line; g.fillRect(x, y, W - X - 20 - x, 1); };
+    // 底色及標題
+    g.fillStyle = '#F1F4FA'; g.fillRect(0, 0, W, H);
+    const HH = 196, gr = g.createLinearGradient(0, 0, W, HH); gr.addColorStop(0, '#4059E8'); gr.addColorStop(1, '#1FA3B5');
+    g.save(); g.beginPath(); g.roundRect(0, 0, W, HH, [0, 0, 32, 32]); g.clip(); g.fillStyle = gr; g.fillRect(0, 0, W, HH);
+    [[470, 10, 150, 'rgba(255,255,255,.13)'], [60, 210, 130, 'rgba(138,92,255,.38)']].forEach(([x, y, r, col]) => { const q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, col); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, W, HH); });
+    g.restore();
+    tx(title, X + 4, 48, F(700, 28), '#fff', 'left', IW - 8);
+    const payers = [...new Set(E.map(e => e.payer))];
+    tx([d, T.ppl(P.length), payers.length === 1 ? T.by(N(payers[0])) : ''].filter(Boolean).join('  ·  '), X + 4, 80, F(500, 15), 'rgba(255,255,255,.85)', 'left', IW - 8);
+    tx(T.total, X + 4, 119, F(500, 14), 'rgba(255,255,255,.8)');
+    const tw = tx(M(c.total), X + 4, 148, F(800, 38), '#fff');
+    if (sp.currency !== 'HKD' && sp.fxRate > 0) tx(`≈ HK$${Math.round(c.total / c.unit * sp.fxRate).toLocaleString('en-US')}`, X + 16 + tw, 153, F(500, 16), 'rgba(255,255,255,.85)');
+    let y = HH + 20;
+    // 轉帳：按組、按收款人分卡
+    c.sets.forEach(s => {
+      if (c.split){ const mw = (g.font = F(700, 16), g.measureText(M(s.total)).width); tx(s.idx.map(nm).join('、'), X + 4, y + 12, F(700, 17), ink, 'left', IW - mw - 24); tx(M(s.total), W - X - 4, y + 12, F(700, 16), mut, 'right'); y += 34; }
+      if (!s.tx.length){ card(y, 60); tx(T.none, W / 2, y + 30, F(500, 15), mut, 'center'); y += 76; return; }
+      P.filter(q => s.tx.some(x => x.to === q)).forEach(q => {
+        const L = s.tx.filter(x => x.to === q), h = 66 + L.length * 52 + 6; card(y, h);
+        av(q, X + 38, y + 35, 19); tx(T.payTo(N(q)), X + 68, y + 35, F(700, 19), ink, 'left', 210);
+        if (L.length > 1) tx(`${T.get} ${M(L.reduce((a, x) => a + x.amt, 0))}`, W - X - 20, y + 35, F(500, 15), mut, 'right');
+        L.forEach((x, k) => { const cy = y + 66 + k * 52 + 26; rule(cy - 26); g.globalAlpha = x.done ? .45 : 1; av(x.from, X + 38, cy, 14); tx(N(x.from), X + 68, cy, F(500, 18), ink, 'left', 220);
+          tx(`${x.done ? '✓ ' : ''}${M(x.amt)}`, W - X - 20, cy, F(800, 21), x.done ? '#2F9461' : '#3350D9', 'right'); g.globalAlpha = 1; });
+        y += h + 14; });
+      if (c.split) y += 6; });
+    // 支出（只有一筆而沒有內容、全部人參與時，標題已足夠）
+    const part = i => P.filter(q => c.per[i].share[q] > 0);
+    if (E.length > 1 || String(E[0].desc || '').trim() && E[0].desc.trim() !== sp.name.trim() || part(0).length < P.length){
+      tx(T.exp, X + 4, y + 12, F(700, 15), mut); y += 30; const h = E.length * 58 + 8; card(y, h);
+      E.forEach((e, i) => { const cy = y + 4 + i * 58, who = part(i), aw = (g.font = F(700, 17), g.measureText(M(c.per[i].T)).width); if (i) rule(cy);
+        tx(nm(i), X + 20, cy + 20, F(600, 17), ink, 'left', IW - 56 - aw); tx(M(c.per[i].T), W - X - 20, cy + 29, F(700, 17), ink, 'right');
+        tx(`${T.by(N(e.payer))}  ·  ${who.length === P.length ? T.all : who.map(N).join(lang === 'en' ? ', ' : '、')}`, X + 20, cy + 41, F(400, 13), mut, 'left', IW - 56 - aw); });
+      y += h + 18; }
+    // 各人明細
+    const col = [252, 354, W - X - 20], rh = 38, h = 40 + P.length * rh + 8; card(y, h);
+    [[T.paid, col[0]], [T.share, col[1]], [T.net, col[2]]].forEach(([s, x]) => tx(s, x, y + 22, F(500, 13), mut, 'right'));
+    P.forEach((q, k) => { const cy = y + 40 + k * rh + rh / 2, v = c.net[q]; rule(cy - rh / 2); tx(N(q), X + 20, cy, F(600, 15), ink, 'left', 112);
+      amt(M(c.paid[q]), col[0], cy, 400, 14, ink, 90); amt(M(c.owe[q]), col[1], cy, 400, 14, ink, 92);
+      amt(v ? `${v > 0 ? T.recv : T.pay} ${M(Math.abs(v))}` : '—', col[2], cy, 600, 14, v > 0 ? '#23834F' : v < 0 ? '#C2491D' : mut, 130); });
+    y += h + 14;
+    if (c.rounded){ tx(T.round, W / 2, y + 8, F(400, 12.5), mut, 'center'); y += 24; }
+    return y + 10;
+  };
+  const cv = document.createElement('canvas'), g = cv.getContext('2d'); cv.width = W; cv.height = 8;
+  const H = Math.ceil(draw(g, 8)); cv.width = W * 2; cv.height = H * 2; g.scale(2, 2); draw(g, H); return cv;
+}
+let spiBlob = null, spiText = '', spiName = '';
+function spImgDraw(){
+  const sp = S.spShare, c = spCalc(sp), lang = lsGet('splitImgLang', 'zh'), cv = spCard(sp, c, lang);
+  $$('#spImgLang button').forEach(b => b.classList.toggle('active', b.dataset.l === lang));
+  $('#spImg').src = cv.toDataURL('image/png'); spiText = spText(sp, c); spiName = `split-${sp.date}.png`;
+  return spiBlob = new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('blob')), 'image/png'));
+}
+// ClipboardItem 接受 Promise，令複製仍屬於按鍵動作的一部分
+async function spImgCopy(){ try { await navigator.clipboard.write([new ClipboardItem({ 'image/png':spiBlob })]); return true; } catch(e){ return false; } }
+async function spImgShare(){
+  const f = new File([await spiBlob], spiName, { type:'image/png' });
+  if (navigator.canShare?.({ files:[f] })){ try { await navigator.share({ files:[f] }); } catch(e){ if (e.name !== 'AbortError') toast('未能開啟分享，請改用「複製圖片」'); } return; }
+  const a = Object.assign(document.createElement('a'), { href:URL.createObjectURL(f), download:spiName }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast('此瀏覽器不支援直接傳送，已改為下載圖片');
+}
+$('#spImgClose').addEventListener('click', () => $('#spImgOverlay').classList.remove('show'));
+$('#spImgCopy').addEventListener('click', async () => toast(await spImgCopy() ? '已複製圖片，可在對話中貼上' : '此瀏覽器不能複製圖片，請按「傳送」'));
+$('#spImgShare').addEventListener('click', spImgShare);
+$('#spImgText').addEventListener('click', async () => toast(await copyText(spiText) ? '已複製文字，可貼到 WhatsApp' : '未能複製，請再試'));
+$('#spImgLang').addEventListener('click', e => { const b = e.target.closest('[data-l]'); if (b){ lsSet('splitImgLang', b.dataset.l); spImgDraw(); } });
+// 分享：不儲存，以編輯中的內容產生；一按即複製圖片並顯示預覽
 async function spCopy(){
   const sp = S.spEdit, n = sp.data.expenses.length, { c, err } = spCheck(sp);
   if (sp.data.expenses.length !== n) spRenderEd();
   if (err) return toast(err);
-  toast(await copyText(spText(sp, c)) ? '已複製文字，可貼到 WhatsApp' : '未能複製，請再試');
+  S.spShare = spClone(sp); spImgDraw(); $('#spImgOverlay').classList.add('show');
+  if (await spImgCopy()) toast('已複製圖片，可在對話中貼上');
 }
 async function spSave(confirmIt){
   const sp = S.spEdit, { c, err } = spCheck(sp);
@@ -3711,7 +3811,7 @@ $('#curSheet').addEventListener('wheel', e => { if (!CSH.exp && e.deltaY > 0) cu
 })();
 
 /* ---------- global ---------- */
-document.addEventListener('keydown', e => { if (e.key === 'Escape'){ closeCurSheet(); closePicker(); closeFixed(); closeRec(); closeDrawer(); } });
+document.addEventListener('keydown', e => { if (e.key === 'Escape'){ closeCurSheet(); $('#spImgOverlay').classList.remove('show'); closePicker(); closeFixed(); closeRec(); closeDrawer(); } });
 $$('.overlay').forEach(o => o.addEventListener('click', e => { if (e.target === o) o.classList.remove('show'); }));
 window.addEventListener('online', flushQ);
 
