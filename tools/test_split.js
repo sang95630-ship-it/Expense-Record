@@ -8,7 +8,7 @@ const N = Number(process.argv[2]) || 5000, SEED = Number(process.argv[3]) || 202
   await p.goto('file://' + path.resolve(__dirname, '../demo.html')); await p.waitForTimeout(3000);
   const r = await p.evaluate(({ N, SEED }) => {
     let s = SEED; const rnd = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-    const R = n => Math.floor(rnd() * n), fails = [], st = { n:0, maxTotal:0, minTotal:1e9, people:{}, cur:{}, mode:{ eq:0, w:0, x:0 }, split:0, suggest:0, why:0, via:0, saved:0, viaTx:0, grouped:0 };
+    const R = n => Math.floor(rnd() * n), fails = [], st = { n:0, maxTotal:0, minTotal:1e9, people:{}, cur:{}, mode:{ eq:0, w:0, x:0 }, split:0, suggest:0, why:0, via:0, saved:0, viaTx:0, grouped:0, rounded:0, maxPayDiff:0, maxGetDiff:0 };
     // 獨立計算最少轉帳：回溯窮舉「加總為 0」的最多分組，次數＝有差額人數－組數
     const minTx = v => { v = v.filter(Boolean); const memo = {};
       const f = a => { if (!a.length) return 0; const k = a.join(); if (k in memo) return memo[k]; let best = -99;
@@ -25,7 +25,7 @@ const N = Number(process.argv[2]) || 5000, SEED = Number(process.argv[3]) || 202
         if (mode === 'w') P.forEach(q => e.w[q] = on.includes(q) ? String(1 + R(4)) : '0');
         if (mode === 'x'){ let l = T; on.forEach((q, j) => { const v = j === on.length - 1 ? l : R(l + 1); l -= v; e.x[q] = String(v / u); }); }
         st.mode[mode]++; return e; });
-      const sum = ex.reduce((a,e) => a + e.T, 0), sp = { id:'t', name:'T', date:'2026-12-27', currency:cur, fxRate:cur === 'JPY' ? .05 : 1, trip:'', status:'open', data:{ people:P, expenses:ex, done:{} } };
+      const sum = ex.reduce((a,e) => a + e.T, 0), sp = { id:'t', name:'T', date:'2026-12-27', currency:cur, fxRate:cur === 'JPY' ? .05 : 1, trip:'', status:'open', data:{ people:P, expenses:ex, done:{}, round:rnd() < .5 } };
       const bad = k => { if (fails.length < 10) fails.push({ t, k, ex:JSON.stringify(ex) }); st.bad = (st.bad || 0) + 1; };
       if (!(sum < 8000 * u)) bad('總額超出範圍');
       const c = spCalc(sp); if (c.errs.length || c.total !== sum){ bad('支出錯誤 ' + (c.errs[0] || {}).err); continue; }
@@ -38,16 +38,24 @@ const N = Number(process.argv[2]) || 5000, SEED = Number(process.argv[3]) || 202
       const gs = [...new Set(ex.map(e => e.g || 1))]; if (c.sets.length !== gs.length) bad('套數'); if (c.split) st.split++;
       c.sets.forEach(z => { const bal = {}; P.forEach(q => bal[q] = 0);
         ex.forEach((e, i) => { if ((e.g || 1) !== z.g) return; bal[e.payer] += e.T; P.forEach(q => bal[q] -= c.per[i].share[q]); });
+        // 取整數：以轉帳結果反推各人實際收付，核對與精確淨額的差距；其後以實際收付核對次數
+        const real = {}; P.forEach(q => real[q] = 0); z.tx.forEach(x => { real[x.from] -= x.amt; real[x.to] += x.amt; });
+        if (sp.data.round && u > 1){ st.rounded++; const deb = P.filter(q => bal[q] < 0);
+          if (z.tx.some(x => x.amt % u)) bad('未取整數');
+          deb.forEach(q => { const d = Math.abs(real[q] - bal[q]); st.maxPayDiff = Math.max(st.maxPayDiff, d / u); if (d > u / 2 + 1 || real[q] > 0) bad('付款人取整'); });
+          deb.forEach(a => deb.forEach(q => { if (bal[a] === bal[q] && real[a] !== real[q]) bad('同額不同付'); }));
+          P.filter(q => bal[q] >= 0).forEach(q => { const d = Math.abs(real[q] - bal[q]); st.maxGetDiff = Math.max(st.maxGetDiff, d / u); if (real[q] < 0 || d > (deb.length * .5 + 1) * u + deb.length) bad('收款人差額'); });
+          Object.assign(bal, real); }
         const need = minTx(P.map(q => bal[q])); if (need < P.filter(q => bal[q]).length - 1) st.grouped++; if (z.tx.length !== need) bad(`次數 ${z.tx.length} ≠ ${need}`);
         z.tx.forEach(x => { if (!Number.isInteger(x.amt) || x.amt <= 0 || x.from === x.to) bad('轉帳金額'); bal[x.from] += x.amt; bal[x.to] -= x.amt; }); if (P.some(q => bal[q])) bad('轉帳後未歸零');
         // 5. 解說：本來的收付與合併後的收付，淨額必須相同；代轉標記正確
         const w = spWhy(sp, c, z); if (!w) return; st.why++; st.saved += w.direct - z.tx.length; if (z.tx.length > w.direct) bad('合併後次數較多'); const S1 = a => a.reduce((v,x) => v + x.v, 0);
         if (w.rows.some(r => r.out.some(x => x.via))) st.via++;
-        w.rows.forEach(r => { const net = r.paid - r.owe; if (S1(r.items) !== r.owe || S1(r.get) - S1(r.pay) !== net || S1(r.in) - S1(r.out) !== net) bad('解說淨額');
+        w.rows.forEach(r => { const net = r.paid - r.owe; if (S1(r.items) !== r.owe || S1(r.get) - S1(r.pay) !== net || S1(r.in) - S1(r.out) !== real[r.p]) bad('解說淨額');
           r.out.forEach(x => { const joined = ex.some((e, i) => (e.g || 1) === z.g && e.payer === x.q && c.per[i].share[r.p] > 0); if (x.via === joined) bad('代轉標記'); if (x.via) st.viaTx++; }); });
         spWhyHtml(sp, c, z); });
       // 6. 拆開建議：套用後守恆、每筆都付給自己有參與的付款人
-      const pl = spSplitPlan(sp, c); if (pl){ st.suggest++; const y = spClone(sp); y.data.expenses.forEach((e, i) => e.g = pl.gs[i]); const d = spCalc(y), bal = { ...d.net };
+      const pl = spSplitPlan(sp, c); if (pl){ st.suggest++; const y = spClone(sp); y.data.expenses.forEach((e, i) => e.g = pl.gs[i]); const d = spCalc(y), bal = {}; P.forEach(q => bal[q] = d.sets.reduce((a,z) => a + z.pay[q], 0));
         d.tx.forEach(x => { bal[x.from] += x.amt; bal[x.to] -= x.amt; if (!ex.some((e, i) => e.payer === x.to && c.per[i].share[x.from] > 0)) bad('拆開後付給無關的人'); }); if (P.some(q => bal[q])) bad('拆開後未歸零'); if (d.tx.length !== pl.tx) bad('建議筆數'); }
       const parts = ex.map((e, i) => P.filter(q => c.per[i].share[q] > 0).join()); if (!!pl !== (!c.split && new Set(ex.map(e => e.payer)).size > 1 && new Set(parts).size > 1)) bad('建議條件');
       // 7. 清數 key 不重複、WhatsApp 每筆轉帳各一行、我的份額＝記帳紀錄
