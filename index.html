@@ -950,7 +950,7 @@ html[data-intro="short"] #intro{animation:inFade .25s .15s ease-in both}
         <label class="trip-row" id="tripRow" hidden>🧳<select class="text-in" id="tripSel" aria-label="旅程"></select></label>
         <div class="seg cy-seg" id="cycleSeg" hidden><button type="button" data-cy="M">每月</button><button type="button" data-cy="Y">每年</button></div>
         <p class="hint" id="fixedHint" hidden></p>
-        <div class="row-btns save-row"><button class="ghost" id="clearBtn" type="button" title="清空已輸入及選擇的資料">取消</button><button class="ghost" id="aaBtn" type="button" title="AA 分帳：只記錄你的份額" aria-label="AA 分帳">AA</button><button class="primary" id="saveBtn">確認</button></div>
+        <div class="row-btns save-row"><button class="ghost" id="clearBtn" type="button" title="清空已輸入及選擇的資料">取消</button><button class="ghost" id="aaBtn" type="button" title="AA 分帳：只記錄你應夾的部分" aria-label="AA 分帳">AA</button><button class="primary" id="saveBtn">確認</button></div>
       </div>
       <h2>本月最近紀錄</h2>
       <div class="card list" id="recentList"><p class="muted small">載入中…</p></div>
@@ -2695,7 +2695,7 @@ function spShares(e, P, unit, cur){
     return { T, share };
   }
   const w = P.map(p => e.mode === 'w' ? Math.max(0, e.w[p] === undefined || e.w[p] === '' ? 1 : (num(e.w[p]) || 0)) : (e.inc[p] === false ? 0 : 1));
-  const W = w.reduce((a,b) => a + b, 0); if (!(W > 0)) return { T, share, err:'至少要有一人分攤' };
+  const W = w.reduce((a,b) => a + b, 0); if (!(W > 0)) return { T, share, err:'至少要有一人夾錢' };
   const ex = w.map(x => T * x / W), fl = ex.map(Math.floor);
   let rem = T - fl.reduce((a,b) => a + b, 0);
   const ord = ex.map((v,i) => [v - fl[i], i]).filter(([,i]) => w[i] > 0).sort((a,b) => b[0] - a[0] || a[1] - b[1]);
@@ -2776,12 +2776,12 @@ function spWhyHtml(sp, c, s){
   const rows = w.rows.map(r => {
     const net = r.paid - r.owe, via = r.out.filter(x => x.via), was = r.pay.map(x => esc(x.q)).join('、');
     const before = [li('付', r.pay), li('收', r.get)].filter(Boolean).join('；'), after = [li('付', r.out), li('收', r.in)].filter(Boolean).join('；');
-    return `<div class="sp-w"><div class="sp-wh"><b>${esc(r.p)}</b><span class="${net > 0 ? 'st-ok-t' : net < 0 ? 'st-warn-t' : 'muted'}">${net ? `${net > 0 ? '應收' : '應付'}淨額 ${M(Math.abs(net))}` : '剛好抵銷'}</span></div>
-      <dl><dt>份額</dt><dd>${r.items.length ? r.items.map(x => `${esc(x.n)} ${M(x.v)}`).join(' ＋ ') + (r.items.length > 1 ? ` ＝ ${M(r.owe)}` : '') : '沒有參與'}${r.paid ? `；已付 ${M(r.paid)}` : ''}</dd>
-      <dt>本來</dt><dd>${before || '不用轉帳'}</dd><dt>合併後</dt><dd><b>${after || '不用轉帳'}</b></dd></dl>
-      ${via.length ? `<p class="sp-via">${via.map(x => `沒有參與 ${esc(x.q)} 付的支出，但 ${esc(x.q)} 仍有錢未收齊，所以由 ${esc(r.p)} 直接付給 ${esc(x.q)}`).join('；')}，代替${was ? `付給 ${was}` : '原本的轉帳'}。${esc(r.p)} 要付的淨額不變。</p>` : ''}</div>`; }).join('');
+    return `<div class="sp-w"><div class="sp-wh"><b>${esc(r.p)}</b><span class="${net > 0 ? 'st-ok-t' : net < 0 ? 'st-warn-t' : 'muted'}">${net ? `${net > 0 ? '收回' : '要付'} ${M(Math.abs(net))}` : '不用找數'}</span></div>
+      <dl><dt>應夾</dt><dd>${r.items.length ? r.items.map(x => `${esc(x.n)} ${M(x.v)}`).join(' ＋ ') + (r.items.length > 1 ? ` ＝ ${M(r.owe)}` : '') : '沒有參與'}${r.paid ? `；已付 ${M(r.paid)}` : ''}</dd>
+      <dt>逐筆找數</dt><dd>${before || '不用轉帳'}</dd><dt>合併找數</dt><dd><b>${after || '不用轉帳'}</b></dd></dl>
+      ${via.length ? `<p class="sp-via">${via.map(x => `沒有參與 ${esc(x.q)} 付的支出，但 ${esc(x.q)} 仍有錢未收齊，所以由 ${esc(r.p)} 直接付給 ${esc(x.q)}`).join('；')}，代替${was ? `付給 ${was}` : '原本的轉帳'}。${esc(r.p)} 要付的總數不變。</p>` : ''}</div>`; }).join('');
   return `<details class="anim raw sp-why" data-spwhy="${s.g}"${(S.spWhy || {})[s.g] ? ' open' : ''}><summary>為何這樣轉？逐人解說 ${FOLD_BTN}</summary><div>
-    <p class="muted small sp-wi">逐筆找付款人要 ${w.direct} 筆轉帳。先把每人「已付」減「份額」得出淨額，再由應付的人直接轉給應收的人，${s.tx.length < w.direct ? `減至 ${s.tx.length} 筆` : `仍是 ${s.tx.length} 筆`}。${s.rounded ? '每人的淨額不變，只在轉帳時取整數。' : '每人的淨額不變。'}</p>${rows}</div></details>`;
+    <p class="muted small sp-wi">逐筆找數要 ${w.direct} 筆轉帳。先把每人「已付」減「應夾」，計出要付或收回多少，再由要付的人直接轉給收款人，${s.tx.length < w.direct ? `減至 ${s.tx.length} 筆` : `仍是 ${s.tx.length} 筆`}。${s.rounded ? '每人的總數不變，只在轉帳時取整數。' : '每人的總數不變。'}</p>${rows}</div></details>`;
 }
 // 改變分套：轉帳安排隨之不同，已清數標記一律重設，避免金額剛好相同而誤標
 function spRegroup(gs){
@@ -2902,7 +2902,7 @@ function renderSplits(){
       <div class="trip-head"><div><b>${esc(sp.name)}</b><span class="sp-st ${st}">${SP_ST[st]}</span>
         <div class="sub muted small">${ddmm(sp.date)}，${sp.data.people.length} 人，${sp.data.expenses.length} 筆${c.split ? '，分開找數' : ''}${sp.trip ? `，${esc(sp.trip)}` : ''}${pend[sp.id] ? '，待同步' : ''}</div></div>
         <span class="num sp-total">${M(c.total)}</span></div>
-      <div class="muted small">${sp.data.people.includes(ME) ? `我的份額 ${M(c.owe[ME] || 0)}${cur !== 'HKD' ? `（≈ ${money(round2((c.owe[ME] || 0) / u * rate))}）` : ''}` : '計算工具（我沒有參與，不入帳）'}</div>
+      <div class="muted small">${sp.data.people.includes(ME) ? `我應夾 ${M(c.owe[ME] || 0)}${cur !== 'HKD' ? `（≈ ${money(round2((c.owe[ME] || 0) / u * rate))}）` : ''}` : '計算工具（我沒有參與，不入帳）'}</div>
       ${open.length ? `<div class="sp-open">${open.map(t => spTxHtml(t, M, sp.id, c.split ? spSetLbl(sp, t.g) : '')).join('')}</div>` : ''}
     </div>`;
   }).join('');
@@ -2910,12 +2910,12 @@ function renderSplits(){
     ${due || owe ? `<div class="card" style="margin-top:12px"><div class="stats">
       <div><div class="muted small">AA 待收</div><div class="total">${money(round2(due))}</div></div>
       <div><div class="muted small">待付</div><div class="delta">${money(round2(owe))}</div></div></div>
-      <p class="hint small" style="margin-top:6px">待收／待付不計入支出；記帳簿只記錄你的份額。</p></div>` : ''}
+      <p class="hint small" style="margin-top:6px">待收／待付不計入支出；記帳簿只記錄你應夾的部分。</p></div>` : ''}
     <div style="margin-top:12px">${cards || `<div class="card"><p class="muted" style="margin:0">未有分帳。</p></div>`}</div>
     <ul class="hint small rule-hint">
       <li><b>一人先付全數</b>：新增分帳 → 加入朋友 → 輸入金額</li>
       <li><b>多人各付不同項目</b>：每筆支出選擇付款人，最後合併計算最少轉帳</li>
-      <li><b>有人只參與部分支出</b>：可把支出分開找數，各自付給付款人，互不抵銷</li>
+      <li><b>有人只參與部分支出</b>：可把支出分開找數，各自付給付款人，各自計</li>
       <li><b>朋友之間分帳</b>（你沒有參與）：移除「我」即成計算工具，不會入帳</li>
     </ul>`;
   if (!S.spLoaded && cfg.url){ S.spLoaded = true; const before = JSON.stringify(S.splits); syncSplits().then(() => { if (S.page === 'splits' && !S.spEdit && JSON.stringify(S.splits) !== before) renderSplits(); }); }
@@ -2941,7 +2941,7 @@ function spExpHtml(sp, e, i){
     <div class="${e.mode === 'eq' ? 'sp-chips' : 'sp-rows'}">${per}</div>
     <p class="hint small" data-sphint="${i}"></p>
     <div class="re-grid" style="margin-top:10px">
-      <label class="field">我的份額記入<select class="text-in" data-spe="${i}" data-k="sec">${SP_SECS.map(s => `<option${s === e.sec ? ' selected' : ''}>${s}</option>`).join('')}</select></label>
+      <label class="field">我的部分記入<select class="text-in" data-spe="${i}" data-k="sec">${SP_SECS.map(s => `<option${s === e.sec ? ' selected' : ''}>${s}</option>`).join('')}</select></label>
       <label class="field">項目<select class="text-in" data-spe="${i}" data-k="item">${items.map(([nm]) => `<option${nm === e.item ? ' selected' : ''}>${esc(nm)}</option>`).join('')}${e.item && !items.some(x => x[0] === e.item) ? `<option selected>${esc(e.item)}</option>` : ''}</select></label>
     </div>
   </div>`;
@@ -2971,13 +2971,13 @@ function spTripInfo(name){
   let mine = 0, due = 0;
   list.forEach(sp => { spNorm(sp); const c = spCalc(sp), r = sp.currency === 'HKD' ? 1 : sp.fxRate;
     mine += (c.owe[ME] || 0) / c.unit * r; c.tx.filter(t => !t.done && t.to === ME).forEach(t => due += t.amt / c.unit * r); });
-  return `<div class="sub muted small">🧾 ${list.length} 個分帳：我的份額 ${money(round2(mine))} 已計入上方合計${due ? `；代墊待收 ${money(round2(due))}（不計入）` : ''}</div>`;
+  return `<div class="sub muted small">🧾 ${list.length} 個分帳：我應夾 ${money(round2(mine))} 已計入上方合計${due ? `；已代付、未收回 ${money(round2(due))}（不計入）` : ''}</div>`;
 }
 function spRenderEd(){
   const sp = S.spEdit, P = sp.data.people, foreign = sp.currency !== 'HKD', sugg = spSuggest(P), exists = S.splits.some(x => x.id === sp.id);
   $('#spBody').innerHTML = `<div class="card">
       <strong>${exists ? '修改分帳' : '新增分帳'}</strong>
-      ${sp.data.src && !exists ? `<p class="hint small sp-src">${sp.data.src.rec ? `由${esc(sp.data.src.what || '現有紀錄')}轉為分帳：儲存後，原本的全額紀錄會由你的份額取代。` : sp.data.src.inbox ? `由${esc(sp.data.src.what || '待確認通知')}轉為分帳：儲存後只記錄你的份額，通知標記為已處理。` : `儲存後，記帳簿只會記錄你應付的份額（不是全額），代墊部分列為待收，不計入支出；新增支出頁的表格會清空，避免重複記帳。按「取消」則表格保留不變。`}</p>` : ''}
+      ${sp.data.src && !exists ? `<p class="hint small sp-src">${sp.data.src.rec ? `由${esc(sp.data.src.what || '現有紀錄')}轉為分帳：儲存後，原本的全額紀錄會由你應夾的部分取代。` : sp.data.src.inbox ? `由${esc(sp.data.src.what || '待確認通知')}轉為分帳：儲存後只記錄你應夾的部分，通知標記為已處理。` : `儲存後，記帳簿只會記錄你應夾的部分（不是全額），代付部分列為待收，不計入支出；新增支出頁的表格會清空，避免重複記帳。按「取消」則表格保留不變。`}</p>` : ''}
       <div class="re-grid" style="margin-top:10px">
         <label class="field" style="grid-column:1/-1">活動名稱<input class="text-in" data-sp="name" value="${esc(sp.name)}" maxlength="30" placeholder="例如 週五打邊爐（可留空）" autocomplete="off"></label>
         <label class="field">日期<input class="text-in" type="date" data-sp="date" value="${sp.date}"></label>
@@ -3013,22 +3013,22 @@ function spRenderRes(){
     if (r.err){ h.className = 'hint small st-warn-t'; h.textContent = r.err; return; }
     const k = P.filter(p => r.share[p] > 0).length, mine = r.share[ME];
     h.className = 'hint small';
-    h.textContent = `${k} 人分攤` + (!sp.data.people.includes(ME) ? '' : mine > 0 ? `，我的份額 ${M(mine)}${hk(mine)}，記入 ${e.sec}·${e.item}` : '，我不用分攤（不會入帳）');
+    h.textContent = `${k} 人夾` + (!sp.data.people.includes(ME) ? '' : mine > 0 ? `，我應夾 ${M(mine)}${hk(mine)}，記入 ${e.sec}·${e.item}` : '，我不用夾（不會入帳）');
   });
   const plan = spSplitPlan(sp, c);
   // 內容改名後更新「與誰一起計」選單（使用中的選單除外）
   $$('#spBody [data-spg]').forEach(x => { if (x !== document.activeElement) x.innerHTML = spGOpts(sp, +x.dataset.spg); });
   $('#spRes').innerHTML = `<strong>計算結果</strong>
     <div class="muted small" style="margin:4px 0 8px">合計 ${M(c.total)}${hk(c.total)}${c.errs.length ? `，${c.errs.length} 筆支出未完成` : ''}</div>
-    <table class="sp-tbl"><thead><tr><th>參加者</th><th>已付</th><th>應付</th><th>差額</th></tr></thead><tbody>
+    <table class="sp-tbl"><thead><tr><th>參加者</th><th>已付</th><th>應夾</th><th>找數</th></tr></thead><tbody>
     ${P.map(p => `<tr><td>${esc(p)}</td><td>${M(c.paid[p])}</td><td>${M(c.owe[p])}</td><td class="${c.net[p] > 0 ? 'st-ok-t' : c.net[p] < 0 ? 'st-warn-t' : ''}">${c.net[p] > 0 ? '收 ' : c.net[p] < 0 ? '付 ' : ''}${M(Math.abs(c.net[p]))}</td></tr>`).join('')}
     </tbody></table>
     ${plan ? `<div class="sp-plan"><b>可分開找數：${esc(plan.names.map(x => spShort(x, 10)).join('／'))} 各自計</b>
       <span>有人沒有參與部分支出。合併計算 ${c.tx.length} 筆轉帳，但可能要付給與自己無關的付款人；分開後 ${plan.tx} 筆，每人只付自己有參與的部分。</span>
       <div><button class="primary" type="button" id="spSplitGo">分開找數</button><button class="ghost" type="button" id="spSplitNo">保持合併</button></div></div>` : ''}
     ${u > 1 ? `<label class="check sp-round"><input type="checkbox" id="spRound"${sp.data.round ? ' checked' : ''}> 轉帳取整數</label>
-      ${c.rounded ? `<p class="hint small sp-rnote">各人付款四捨五入至整數，餘數由收款人承擔：${P.map(p => [p, c.sets.reduce((a,s) => a + s.pay[p] - s.net[p], 0)]).filter(x => x[1] && c.tx.some(t => t.to === x[0])).map(([p,v]) => `${esc(p)}${v > 0 ? '多收' : '少收'} ${M(Math.abs(v))}`).join('、') || '沒有差額'}。</p>` : ''}` : ''}
-    ${c.split ? `<div class="sp-sub">分開找數，互不抵銷（共 ${c.tx.length} 筆轉帳）</div>
+      ${c.rounded ? `<p class="hint small sp-rnote">各人付款四捨五入至整數，尾數由收款人負責：${P.map(p => [p, c.sets.reduce((a,s) => a + s.pay[p] - s.net[p], 0)]).filter(x => x[1] && c.tx.some(t => t.to === x[0])).map(([p,v]) => `${esc(p)} ${v > 0 ? '多收' : '少收'} ${M(Math.abs(v))}`).join('、') || '沒有相差'}。</p>` : ''}` : ''}
+    ${c.split ? `<div class="sp-sub">分開找數，各自計（共 ${c.tx.length} 筆轉帳）</div>
       ${c.sets.map(s => `<div class="sp-set"><div class="sp-seth"><b>${esc(spSetLbl(sp, s.g))}</b><span class="muted small">${spSetPayer(sp, s.g) ? `付給${esc(spSetPayer(sp, s.g))}` : ''}</span><span class="num">${M(s.total)}</span></div>
         ${s.tx.length ? s.tx.map(t => spTxHtml(t, M)).join('') : '<p class="muted small">不需要轉帳。</p>'}${spWhyHtml(sp, c, s)}</div>`).join('')}
       <button class="ghost sp-merge" type="button" id="spMerge">合併找數</button>`
@@ -3197,7 +3197,7 @@ spBody.addEventListener('click', async e => {
   if (b.id === 'spSettle') return spSave(true);
   if (b.id === 'spCopy') return spCopy();
   if (b.id === 'spDel'){
-    if (!await ask(`刪除「${sp.name || '此分帳'}」？`, { sub:'連同記帳簿內「我」的份額紀錄一併刪除。', yes:'刪除', danger:true })) return;
+    if (!await ask(`刪除「${sp.name || '此分帳'}」？`, { sub:'連同記帳簿內你應夾的紀錄一併刪除。', yes:'刪除', danger:true })) return;
     const pend = spPend(); pend[sp.id] = { del:true }; lsSet('splitsPending', pend);
     S.splits = S.splits.filter(x => x.id !== sp.id); lsSet('splitsCfg', S.splits);
     S.spEdit = null; renderSplits(); flushSplits(); toast('已刪除分帳');
