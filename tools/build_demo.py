@@ -46,6 +46,7 @@ banner = ('<div class="demo-banner" role="note"><span>👋</span><div><b>記帳�
 s = sub(s, '<section class="page" id="p-input">\n', '<section class="page" id="p-input">\n      ' + banner)
 
 # 常用參加者換成虛構名字
+s = sub(s, "const SPLIT_ME_DEF = 'Sang';", "const SPLIT_ME_DEF = 'Me';")
 s = sub(s, "const SPLIT_PEOPLE_DEF = [];", "const SPLIT_PEOPLE_DEF = ['阿明', '小美', '阿傑', 'Ken', 'Joyce'];")
 
 # 圖示庫以 data URI 內嵌（單一檔案可離線分享）

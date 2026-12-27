@@ -1063,11 +1063,12 @@ html[data-intro="short"] #intro{animation:inFade .25s .15s ease-in both}
         </div>
         <p class="hint small" style="margin-top:8px">按左邊圖示更換（40 個圖示庫或任何 emoji）；↑↓ 調整次序。改名不會更改過往紀錄；每類最多 24 個。儲存後所有裝置同步。</p>
       </div>
-      <h2>分帳常用參加者</h2>
+      <h2>分帳名字</h2>
       <div class="card">
-        <input class="text-in" id="spPeopleIn" type="text" placeholder="以逗號分隔，例如 Amy, Ben" autocomplete="off">
+        <label class="field" style="margin-top:0">我在訊息中的名字<input class="text-in" id="spMeIn" type="text" maxlength="12" placeholder="Me" autocomplete="off"></label>
+        <label class="field">常用參加者<input class="text-in" id="spPeopleIn" type="text" placeholder="以逗號分隔，例如 Amy, Ben" autocomplete="off"></label>
         <button class="primary" id="spPeopleSave" type="button" style="margin-top:10px">儲存</button>
-        <p class="hint small" style="margin-top:8px">新增分帳時按此次序顯示為快選（其後附上你常用的其他名字）。</p>
+        <p class="hint small" style="margin-top:8px">複製到 WhatsApp 的文字以此名字代替「我」，App 內仍顯示「我」。常用參加者按此次序顯示為快選（其後附上你常用的其他名字）。</p>
       </div>
       <h2>每月預算</h2>
       <div class="card">
@@ -2746,7 +2747,7 @@ $('#ibBody').addEventListener('click', async e => {
   if (b.dataset.act === 'split'){ // 轉為分帳：只記錄我的份額，通知於儲存後標記為已處理
     const item = f('item') === MEAL ? mealOfTs(r.ts) : f('item');
     return spFrom({ date:r.date, currency:r.currency, fxRate:r.currency !== 'HKD' && r.origAmount ? r.amount / r.origAmount : 1, amt:r.currency !== 'HKD' ? r.origAmount : r.amount,
-      desc:f('remark').trim(), name:f('remark').trim() || r.merchant, sec:f('section'), item, src:{ inbox:r.id, what:`「${r.merchant}」通知` } });
+      desc:f('remark').trim(), name:f('remark').trim() || (r.suggest?.generic ? '' : r.merchant), sec:f('section'), item, src:{ inbox:r.id, what:`「${r.merchant}」通知` } });
   }
   // 樂觀處理：即時移除卡片並提示，背景經 flushQ 送出（失敗保留重試；伺服器拒絕即提示）
   if (b.dataset.act === 'ok'){
@@ -2898,6 +2899,8 @@ $('#tfSave').addEventListener('click', async () => {
 const ME = '我', SPLIT_REMIND_DAYS = 3;
 const SPLIT_PEOPLE_DEF = ['阿明', '小美', '阿傑', 'Ken', 'Joyce']; // 常用參加者存於 Settings 鍵 split.people（設定頁編輯），不寫入程式碼
 const spPeopleList = () => { const v = S.settings['split.people']; return v == null ? SPLIT_PEOPLE_DEF : String(v).split(/[,，、]/).map(x => x.trim()).filter(x => x && x !== '-'); };
+const SPLIT_ME_DEF = 'Me'; // 複製訊息中代替「我」的名字（Settings 鍵 split.me，設定頁可改；體驗版為 Me）
+const spMeName = () => String(S.settings['split.me'] || '').trim() || SPLIT_ME_DEF;
 const mealOfTs = iso => { const m = '餐飲'; // 早／午／晚餐已合併
   return (SECTIONS['日常'] || []).some(x => x[0] === m) ? m : spDefItem('日常'); };
 S.splits = lsGet('splitsCfg', []); S.spEdit = null; S.spLoaded = false;
@@ -2961,12 +2964,13 @@ function spMinTx(items){ // items: [{p, a}]，a 為差額（正＝應收，負�
 const spG = e => Number(e.g) || 1;
 const spSets = sp => { const s = [...new Set(sp.data.expenses.map(spG))].sort((a,b) => a - b); return s.length ? s : [1]; };
 const spTxKey = t => `${t.from}|${t.to}|${t.amt}${t.g > 1 ? '|' + t.g : ''}`;
-// 建議拆開：未分套、有 2 個或以上付款人，而且有支出並非全部人參與 → 按付款人分套（各人只付給自己有參與的付款人）
+// 建議拆開：未分套、有 2 個或以上付款人，而且各筆支出的參與者不同 → 按付款人分套（各人只付給自己有參與的付款人）
 function spSplitPlan(sp, c){
   if (c.split || sp.data.noSplit) return null;
   const P = sp.data.people, ok = sp.data.expenses.map((e,i) => i).filter(i => !c.per[i].err);
   const payers = [...new Set(ok.map(i => sp.data.expenses[i].payer))];
-  if (payers.length < 2 || !ok.some(i => P.some(p => !(c.per[i].share[p] > 0)))) return null;
+  const who = i => P.filter(p => c.per[i].share[p] > 0).join('|');
+  if (payers.length < 2 || new Set(ok.map(who)).size < 2) return null; // 每筆的參與者都相同（例如壽星全部免付）：拆開沒有意義
   const y = spClone(sp); y.data.expenses.forEach(e => e.g = Math.max(0, payers.indexOf(e.payer)) + 1);
   return { n:payers.length, gs:y.data.expenses.map(e => e.g), tx:spCalc(y).tx.length };
 }
@@ -3018,6 +3022,7 @@ function spCalc(sp){
     P.forEach(p => { n[p] = 0; o[p] = 0; });
     idx.forEach(i => { n[sp.data.expenses[i].payer] += per[i].T; P.forEach(p => { n[p] -= per[i].share[p]; o[p] += per[i].share[p]; }); });
     const mt = spMinTx(P.filter(p => n[p]).map(p => ({p, a:n[p]})));
+    mt.tx.sort((a,b) => P.indexOf(a.to) - P.indexOf(b.to) || P.indexOf(a.from) - P.indexOf(b.from)); // 按名單次序，方便逐個核對
     mt.tx.forEach(t => { t.g = g; t.no = k + 1; t.done = !!sp.data.done[spTxKey(t)]; });
     return { g, no:k + 1, idx, owe:o, tx:mt.tx, optimal:mt.optimal, total:idx.reduce((a,i) => a + per[i].T, 0) };
   });
@@ -3238,24 +3243,26 @@ function spRenderRes(){
 }
 // 複製文字（英文、精簡，日期 DD/MM）：標題、合計、各筆支出（多於一筆時）、各人應付、轉帳
 function spText(sp, c){
-  const M = v => spMoney(v, c.unit, sp.currency).replace(' ', ''), P = sp.data.people, N = p => p === ME ? 'Me' : p;
+  const M = v => spMoney(v, c.unit, sp.currency).replace(' ', ''), P = sp.data.people, N = p => p === ME ? spMeName() : p;
   const [, mm, dd] = sp.date.split('-'), d = `${dd}/${mm}`, md = `${mm}/${dd}`; // md：舊版預設名稱用 MM/DD
   const title = /^分帳 \d\d\/\d\d$/.test(sp.name) ? 'Split' : sp.name.replace(d, '').replace(md, '').trim() || 'Split';
   const exps = sp.data.expenses, how = e => e.mode === 'w' ? ' (by shares)' : e.mode === 'x' ? ' (custom)'
     : P.some(p => e.inc[p] === false) ? ` (${P.filter(p => e.inc[p] !== false).map(N).join(', ')})` : '';
-  const owe = P.map(p => c.owe[p]), same = owe.every(v => v === owe[0]);
+  // 各人應付：不用付的人另外註明；只差一個最小單位（餘數）時寫 about，實際金額以轉帳為準
+  const each = (o, Q) => { const v = Q.map(p => o[p]), hi = Math.max(...v), lo = Math.min(...v), free = P.filter(p => !Q.includes(p)), ex = !c.split && free.length ? ` (except ${free.map(N).join(', ')})` : '';
+    return hi - lo <= 1 ? `Each pays ${hi === lo ? '' : 'about '}${M(hi)}${ex}` : `Shares: ${Q.map(p => `${N(p)} ${M(o[p])}`).join(', ')}`; };
   const line = t => `${N(t.from)} → ${N(t.to)} ${M(t.amt)}${t.done ? ' ✓' : ''}`;
   // 分套：一則訊息，每套一段（支出、各人應付、轉帳）
   if (c.split) return [`🧾 ${title} · ${d}`, `Total ${M(c.total)} · ${P.length} people`, ...c.sets.flatMap(s => {
-    const Q = P.filter(p => s.owe[p] > 0), eq = Q.every(p => s.owe[p] === s.owe[Q[0]]);
-    return ['', `[${s.no}] ${M(s.total)}`, ...s.idx.map(i => `• ${exps[i].desc || `Item ${i + 1}`} ${M(c.per[i].T)} – ${N(exps[i].payer)}${how(exps[i])}`),
-      eq ? `Each pays ${M(s.owe[Q[0]])}` : `Shares: ${Q.map(p => `${N(p)} ${M(s.owe[p])}`).join(', ')}`,
+    const it = i => `${exps[i].desc || `Item ${i + 1}`} ${M(c.per[i].T)} – ${N(exps[i].payer)}${how(exps[i])}`;
+    return ['', ...(s.idx.length === 1 ? [`[${s.no}] ${it(s.idx[0])}`] : [`[${s.no}] ${M(s.total)}`, ...s.idx.map(i => `• ${it(i)}`)]),
+      each(s.owe, P.filter(p => s.owe[p] > 0)),
       ...(s.tx.length ? s.tx.map(line) : ['No transfers needed'])];
   })].join('\n');
   return [`🧾 ${title} · ${d}`,
     `Total ${M(c.total)} · ${P.length} people` + (exps.length === 1 ? ` · paid by ${N(exps[0].payer)}${how(exps[0])}` : ''),
     ...(exps.length > 1 ? exps.map((e,i) => `• ${e.desc || `Item ${i + 1}`} ${M(c.per[i].T)} – ${N(e.payer)}${how(e)}`) : []),
-    same ? `Each pays ${M(owe[0])}` : `Shares: ${P.map(p => `${N(p)} ${M(c.owe[p])}`).join(', ')}`,
+    each(c.owe, P.filter(p => c.owe[p] > 0)),
     ...(c.tx.length ? ['Transfers:', ...c.tx.map(line)] : ['No transfers needed'])].join('\n');
 }
 // 即時反映來源：移除被取代的紀錄（未同步的直接從佇列移除）、移除已處理的通知、清空新增支出表格
@@ -3279,6 +3286,7 @@ async function copyText(text){
 function spAddPerson(name, focus){
   const P = S.spEdit.data.people; name = String(name || '').trim().slice(0, 12);
   if (!name) return;
+  if (P.includes(ME) && name.toLowerCase() === spMeName().toLowerCase()) return toast(`「${name}」是你在訊息中的名字，請改用另一個名字`); // 避免訊息出現兩個同名的人
   if (P.includes(name)) return toast('已有同名參加者');
   if (name === ME) P.unshift(ME); else P.push(name);
   spRenderEd(); if (focus) $('#spNewP').focus();
@@ -3305,9 +3313,12 @@ async function spSave(confirmIt){
   const first = sp.status === 'open' && confirmIt;
   if (first){ sp.status = 'settled'; sp.settledAt = new Date().toISOString(); }
   const m = lsGet('splitPeople', {}); sp.data.people.forEach(p => { if (p !== ME) m[p] = (m[p] || 0) + 1; }); lsSet('splitPeople', m);
-  const isNew = !S.splits.some(x => x.id === sp.id);
+  const old = S.splits.find(x => x.id === sp.id), isNew = !old;
+  // 改動後金額或對象不同的轉帳，已清數標記會失效：列出是誰，免得重複收錢
+  const lost = old ? spCalc(spNorm(spClone(old))).tx.filter(t => t.done && !c.tx.some(x => x.done && spTxKey(x) === spTxKey(t))).map(t => `${t.from} → ${t.to}`) : [];
   spStore(sp, c); if (isNew) spApplySrc(sp);
   S.spEdit = null; renderSplits(); scrollTo({ top:0, behavior:'smooth' });
+  if (lost.length) return toast(`已儲存。金額有變，之前已清數的 ${lost.slice(0, 3).join('、')}${lost.length > 3 ? ` 等 ${lost.length} 筆` : ''} 要重新核對`, 6000);
   if (!first) return toast('已儲存分帳');
   const mine = c.tx.some(t => t.from === ME || t.to === ME);
   toast(`已確認${mine ? `，${SPLIT_REMIND_DAYS} 日後仍未清數會經 Signal 提醒` : c.tx.length ? '（不涉及你，不會提醒）' : ''}`, 3600);
@@ -3545,7 +3556,7 @@ function renderSettings(){
     ? `已連結。<a href="${esc(cfg.sheetUrl)}" target="_blank" rel="noopener">開啟 Google Sheet</a>${n ? `，${n} 筆支出待同步` : ''}`
     : '尚未連結。';
   itLoad(IT.sec); renderBudget(); renderPerf(); renderInstall();
-  $('#spPeopleIn').value = spPeopleList().join(', ');
+  $('#spPeopleIn').value = spPeopleList().join(', '); $('#spMeIn').value = spMeName();
   renderHealth();
 }
 /* ---------- 快選項目編輯 ---------- */
@@ -3694,9 +3705,9 @@ $('#budSave').addEventListener('click', async () => {
   btn.disabled = false;
 });
 $('#spPeopleSave').addEventListener('click', async () => {
-  const list = $('#spPeopleIn').value.split(/[,，、]/).map(x => x.trim().slice(0, 12)).filter(x => x && x !== ME);
+  const list = $('#spPeopleIn').value.split(/[,，、]/).map(x => x.trim().slice(0, 12)).filter(x => x && x !== ME), me = $('#spMeIn').value.trim().slice(0, 12);
   const v = [...new Set(list)].join(', ') || '-', btn = $('#spPeopleSave'); btn.disabled = true;
-  try { await post({action:'saveSettings', settings:{'split.people':v}}); S.settings['split.people'] = v; lsSet('settingsCfg', S.settings); toast('已儲存常用參加者'); renderSettings(); }
+  try { await post({action:'saveSettings', settings:{'split.people':v, 'split.me':me}}); S.settings['split.people'] = v; if (me) S.settings['split.me'] = me; else delete S.settings['split.me']; lsSet('settingsCfg', S.settings); toast('已儲存分帳名字'); renderSettings(); }
   catch(e){ toast(errMsg(e)); }
   btn.disabled = false;
 });

@@ -49,6 +49,7 @@ const N = Number(process.argv[2]) || 5000, SEED = Number(process.argv[3]) || 202
       // 6. 拆開建議：套用後守恆、每筆都付給自己有參與的付款人
       const pl = spSplitPlan(sp, c); if (pl){ st.suggest++; const y = spClone(sp); y.data.expenses.forEach((e, i) => e.g = pl.gs[i]); const d = spCalc(y), bal = { ...d.net };
         d.tx.forEach(x => { bal[x.from] += x.amt; bal[x.to] -= x.amt; if (!ex.some((e, i) => e.payer === x.to && c.per[i].share[x.from] > 0)) bad('拆開後付給無關的人'); }); if (P.some(q => bal[q])) bad('拆開後未歸零'); if (d.tx.length !== pl.tx) bad('建議筆數'); }
+      const parts = ex.map((e, i) => P.filter(q => c.per[i].share[q] > 0).join()); if (!!pl !== (!c.split && new Set(ex.map(e => e.payer)).size > 1 && new Set(parts).size > 1)) bad('建議條件');
       // 7. 清數 key 不重複、WhatsApp 每筆轉帳各一行、我的份額＝記帳紀錄
       if (new Set(c.tx.map(spTxKey)).size !== c.tx.length) bad('清數 key 重複');
       if (spText(sp, c).split('\n').filter(x => x.includes(' → ')).length !== c.tx.length) bad('WhatsApp 行數');
