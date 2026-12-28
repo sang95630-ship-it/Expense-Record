@@ -2328,6 +2328,54 @@ const spUnit = c => { try { return 10 ** new Intl.NumberFormat('en', {style:'cur
 const spMoney = (minor, unit, c) => c === 'HKD' ? money(minor / unit) : curMoney(minor / unit, c);
 const spDefItem = sec => { const names = (SECTIONS[sec] || []).map(x => x[0]), pref = {旅遊:'餐飲', 日常:'餐飲'}[sec]; return names.includes(pref) ? pref : names[0] || ''; };
 const spClone = sp => JSON.parse(JSON.stringify(sp));
+/* 按內容自動選類別及項目（只影響「我的部分記入」）：
+   次序：手動改過的同名內容（splitItemLog）→ 過往完全相同的備註（remarkLog）→ 自訂項目名稱及關鍵字 → 預設餐飲。
+   e.man＝1 用家手動選過（儲存時記住）、2 已儲存或由其他頁帶入，均不再自動更改；旅程或外幣優先用「旅遊」項目，項目須存在於目前清單 */
+const SP_KW = [ // [關鍵字, 日常候選, 其他候選, 旅遊候選]
+  ['酒店 旅館 民宿 飯店 賓館 青年旅舍 住宿 房費 房租 hotel hostel airbnb', [], [], ['酒店']],
+  ['機票 飛機 航班 行李費 flight airfare', [], [], ['機票']],
+  ['的士 巴士 小巴 港鐵 地鐵 高鐵 火車 電車 渡輪 船飛 船票 新幹線 機場快線 機場快綫 搭車 車費 車資 車飛 包車 租車 油費 入油 泊車 停車 隧道費 西瓜卡 交通 uber taxi mtr bus ferry tram train jr suica parking', ['交通'], [], ['交通']],
+  ['門票 入場費 入場 樂園 迪士尼 海洋公園 博物館 展覽 溫泉 纜車 滑雪 ticket tickets', [], ['娛樂'], ['門票']],
+  ['電影 戲飛 睇戲 演唱會 唱k 卡拉ok k房 桌遊 桌球 保齡球 密室 場租 娛樂 遊戲 movie karaoke concert', [], ['娛樂'], ['門票', '其他']],
+  ['打波 羽毛球 籃球 足球 網球 健身 游水 行山 瑜伽 攀石 運動 gym', [], ['運動'], ['其他']],
+  ['飲品 飲酒 啤酒 紅酒 白酒 清酒 威士忌 雞尾酒 酒水 酒 酒吧 咖啡 奶茶 珍珠奶茶 果汁 汽水 樽裝水 coffee tea beer wine drinks drink bar pub', ['飲品', '餐飲'], [], ['餐飲']],
+  ['零食 薯片 雪糕 朱古力 糖果 餅乾 小食 snack snacks', ['零食', '餐飲'], [], ['餐飲']],
+  ['餐 飯 麵 粥 粉 鍋 早餐 午餐 晚餐 晚飯 食飯 食物 宵夜 打邊爐 邊爐 火鍋 燒烤 燒肉 壽司 拉麵 刺身 居酒屋 飲茶 點心 甜品 下午茶 茶餐廳 自助餐 薄餅 麵包 蛋糕 海鮮 串燒 盆菜 外賣 餐飲 dinner lunch breakfast brunch buffet bbq pizza sushi ramen restaurant food meal cake', ['餐飲'], [], ['餐飲']],
+  ['超市 紙巾 日用品 清潔 炭 餐具 紙杯 百佳 惠康 supermarket', ['日用品', '雜項'], [], ['購物']],
+  ['購物 手信 免稅 藥妝 紀念品 shopping souvenir', ['雜項'], ['其他'], ['購物']],
+  ['禮物 生日禮 花束 結婚禮 gift present', [], ['禮物'], ['購物']],
+  ['衣服 衫 鞋 褲 clothes', [], ['衣服'], ['購物']],
+  ['睇醫生 醫生 診所 藥 藥房 doctor clinic medicine', ['日用品'], ['醫療'], ['其他']],
+  ['保險 旅遊保險 insurance', [], [], ['保險']],
+  ['電話卡 上網卡 sim esim wifi 簽證 visa 小費 tips', [], [], ['其他']]
+].flatMap(([k, a, b, t]) => k.split(' ').map(w => ({ w, to:{ 日常:a, 其他:b, 旅遊:t } })));
+function spGuess(text, travel){
+  const s = String(text || '').trim().toLowerCase(), ord = travel ? ['旅遊'] : ['日常', '其他', '旅遊'], has = (sec, it) => (SECTIONS[sec] || []).some(x => x[0] === it); if (!s) return null;
+  const mem = lsGet('splitItemLog', {})[(travel ? 'T|' : '|') + s]; if (mem && has(mem[0], mem[1])) return { sec:mem[0], item:mem[1] };
+  // 完全相同的過往備註（不計分帳自己產生的「AA：」紀錄，免得沿用以前的預設值）
+  const m = {}; Object.values(lsGet('remarkLog', {})).forEach(([k, rm]) => { if (String(rm).trim().toLowerCase() === s) m[k] = (m[k] || 0) + 1; });
+  for (const [k] of Object.entries(m).sort((a,b) => b[1] - a[1])){ const [sec, it] = k.split('|'); if (sec !== '固定' && (travel || sec !== '旅遊')){ if (travel ? has('旅遊', it) : has(sec, it)) return { sec:travel ? '旅遊' : sec, item:it }; } }
+  // 關鍵字：中文重點在後（「酒店早餐」是早餐），取結尾最後者，其次取較長者；英文須為完整單字
+  let best = null; const hit = (w, sec, item, own) => { let i = -1, at = -1; const en = /^[a-z0-9 ]+$/.test(w);
+    while ((i = s.indexOf(w, i + 1)) >= 0) if (!en || !/[a-z0-9]/.test(s[i - 1] || '') && !/[a-z0-9]/.test(s[i + w.length] || '')) at = i + w.length;
+    if (at > 0 && (!best || at > best.at || at === best.at && (w.length > best.len || w.length === best.len && (ord.indexOf(sec) < ord.indexOf(best.sec) || sec === best.sec && own && !best.own)))) best = { at, len:w.length, sec, item, own }; };
+  SP_KW.forEach(({ w, to }) => { if (!s.includes(w)) return; for (const sec of ord){ const it = to[sec].find(x => has(sec, x)); if (it) return hit(w, sec, it); } });
+  const seen = new Set(); ord.forEach(sec => (SECTIONS[sec] || []).forEach(([it]) => { const w = it.toLowerCase(); if (!seen.has(w) && !['其他', '雜項'].includes(it)){ seen.add(w); hit(w, sec, it, true); } }));
+  return best && { sec:best.sec, item:best.item };
+}
+// 更新未手動選過的支出；沒有填內容時以活動名稱判斷
+function spAuto(sp){
+  const travel = !!sp.trip || sp.currency !== 'HKD', def = travel ? '旅遊' : '日常';
+  sp.data.expenses.forEach(e => { if (e.man) return; const g = spGuess(e.desc, travel) || (String(e.desc || '').trim() ? null : spGuess(sp.name, travel));
+    e.auto = g ? 1 : 0; e.sec = g ? g.sec : def; e.item = g ? g.item : spDefItem(def); });
+}
+const spSecOpts = e => SP_SECS.map(s => `<option${s === e.sec ? ' selected' : ''}>${s}</option>`).join('');
+const spItemOpts = e => { const a = SECTIONS[e.sec] || []; return a.map(([nm]) => `<option${nm === e.item ? ' selected' : ''}>${esc(nm)}</option>`).join('') + (e.item && !a.some(x => x[0] === e.item) ? `<option selected>${esc(e.item)}</option>` : ''); };
+// 輸入內容時即時更新選單（不重畫整頁，免得鍵盤收起）
+function spAutoUi(){
+  const sp = S.spEdit; spAuto(sp);
+  sp.data.expenses.forEach((e, i) => { if (e.man) return; const a = $(`#spBody select[data-spe="${i}"][data-k="sec"]`), b = $(`#spBody select[data-spe="${i}"][data-k="item"]`); if (a) a.innerHTML = spSecOpts(e); if (b) b.innerHTML = spItemOpts(e); });
+}
 function spNewExp(sp){ const sec = sp.trip ? '旅遊' : '日常'; return { id:uid().replace(/-/g,'').slice(0,8), desc:'', amt:'', payer:sp.data.people.includes(ME) ? ME : sp.data.people[0] || '', mode:'eq', inc:{}, w:{}, x:{}, sec, item:spDefItem(sec) }; }
 function spNew(){
   const sp = { id:'sp' + uid().replace(/-/g,'').slice(0,12), name:'', date:todayStr(), currency:'HKD', fxRate:1, trip:'', status:'open', settledAt:'', data:{ people:[ME], expenses:[], done:{}, round:lsGet('splitRound', true), pairs:spPairList() } };
@@ -2546,7 +2594,7 @@ async function boot(){
 }
 const spNorm = sp => { sp.data = sp.data || {}; sp.data.people = sp.data.people || [ME]; sp.data.done = sp.data.done || {};
   (sp.data.expenses = sp.data.expenses || []).forEach(e => { e.inc = e.inc || {}; e.w = e.w || {}; e.x = e.x || {}; }); return sp; };
-function spOpen(id){ const sp = S.splits.find(x => x.id === id); if (!sp) return false; S.spEdit = spNorm(spClone(sp)); return true; }
+function spOpen(id){ const sp = S.splits.find(x => x.id === id); if (!sp) return false; S.spEdit = spNorm(spClone(sp)); S.spEdit.data.expenses.forEach(e => e.man = 2); return true; } // 已儲存的項目不再自動更改
 
 const SP_ST = { open:'未確認', settled:'待清數', done:'已清數' };
 function spTxHtml(t, M, sid, tag){
@@ -2587,7 +2635,7 @@ function renderSplits(){
 }
 const SP_SECS = ['旅遊','日常','其他'];
 function spExpHtml(sp, e, i){
-  const P = sp.data.people, n = sp.data.expenses.length, items = SECTIONS[e.sec] || [];
+  const P = sp.data.people, n = sp.data.expenses.length;
   const per = P.map(p => {
     if (e.mode === 'eq') return `<button type="button" class="sp-chip ${e.inc[p] === false ? 'off' : 'on'}" data-spinc="${i}" data-p="${esc(p)}">${esc(p)}</button>`;
     const v = e.mode === 'w' ? (e.w[p] ?? 1) : (e.x[p] ?? '');
@@ -2606,8 +2654,8 @@ function spExpHtml(sp, e, i){
     <div class="${e.mode === 'eq' ? 'sp-chips' : 'sp-rows'}">${per}</div>
     <p class="hint small" data-sphint="${i}"></p>
     <div class="re-grid" style="margin-top:10px">
-      <label class="field">我的部分記入<select class="text-in" data-spe="${i}" data-k="sec">${SP_SECS.map(s => `<option${s === e.sec ? ' selected' : ''}>${s}</option>`).join('')}</select></label>
-      <label class="field">項目<select class="text-in" data-spe="${i}" data-k="item">${items.map(([nm]) => `<option${nm === e.item ? ' selected' : ''}>${esc(nm)}</option>`).join('')}${e.item && !items.some(x => x[0] === e.item) ? `<option selected>${esc(e.item)}</option>` : ''}</select></label>
+      <label class="field">我的部分記入<select class="text-in" data-spe="${i}" data-k="sec">${spSecOpts(e)}</select></label>
+      <label class="field">項目<select class="text-in" data-spe="${i}" data-k="item">${spItemOpts(e)}</select></label>
     </div>
   </div>`;
 }
@@ -2622,6 +2670,7 @@ function spFrom(o){
   Object.assign(sp, { date:o.date || todayStr(), currency:cur, fxRate:cur === 'HKD' ? 1 : (o.fxRate > 0 ? Number(fmtRate(o.fxRate)) : reRateDefault(cur)), trip:o.trip || '', name:o.name || '' });
   const sec = SP_SECS.includes(o.sec) ? o.sec : sp.trip ? '旅遊' : '日常', e = sp.data.expenses[0];
   Object.assign(e, { desc:o.desc || '', amt:o.amt > 0 ? withCommas(round2(o.amt)) : '', sec, item:o.item && o.item !== MEAL && (SECTIONS[sec] || []).some(x => x[0] === o.item) ? o.item : spDefItem(sec) });
+  if (o.item) e.man = 2; // 由記帳頁、通知或現有紀錄帶入：沿用原本選擇
   if (o.src) sp.data.src = o.src;
   S.spEdit = sp; go('splits'); scrollTo({ top:0 });
 }
@@ -2639,6 +2688,7 @@ function spTripInfo(name){
   return `<div class="sub muted small">🧾 ${list.length} 個分帳：我應夾 ${money(round2(mine))} 已計入上方合計${due ? `；已代付、未收回 ${money(round2(due))}（不計入）` : ''}</div>`;
 }
 function spRenderEd(){
+  spAuto(S.spEdit);
   const sp = S.spEdit, P = sp.data.people, foreign = sp.currency !== 'HKD', sugg = spSuggest(P), exists = S.splits.some(x => x.id === sp.id);
   $('#spBody').innerHTML = `<div class="card">
       <strong>${exists ? '修改分帳' : '新增分帳'}</strong>
@@ -2678,7 +2728,7 @@ function spRenderRes(){
     if (r.err){ h.className = 'hint small st-warn-t'; h.textContent = r.err; return; }
     const k = P.filter(p => r.share[p] > 0).length, mine = r.share[ME];
     h.className = 'hint small';
-    h.textContent = `${k} 人夾` + (!sp.data.people.includes(ME) ? '' : mine > 0 ? `，我應夾 ${M(mine)}${hk(mine)}，記入 ${e.sec}·${e.item}` : '，我不用夾（不會入帳）');
+    h.textContent = `${k} 人夾` + (!sp.data.people.includes(ME) ? '' : mine > 0 ? `，我應夾 ${M(mine)}${hk(mine)}，記入 ${e.sec}·${e.item}${e.auto && !e.man ? '（自動）' : ''}` : '，我不用夾（不會入帳）');
   });
   const plan = spSplitPlan(sp, c);
   // 內容改名後更新「與誰一起計」選單（使用中的選單除外）
@@ -2862,6 +2912,9 @@ async function spSave(confirmIt){
   const old = S.splits.find(x => x.id === sp.id), isNew = !old;
   // 改動後金額或對象不同的轉帳，已清數標記會失效：列出是誰，免得重複收錢
   const lost = old ? spCalc(spNorm(spClone(old))).tx.filter(t => t.done && !c.tx.some(x => x.done && spTxKey(x) === spTxKey(t))).map(t => `${t.from} → ${t.to}`) : [];
+  // 記住手動選擇：下次輸入相同內容即沿用（最多 200 個）
+  const il = lsGet('splitItemLog', {}); let ch = false; sp.data.expenses.forEach(e => { const k = String(e.desc || '').trim().toLowerCase(); if (e.man !== 1 || !k) return; const key = (sp.trip || sp.currency !== 'HKD' ? 'T|' : '|') + k; delete il[key]; il[key] = [e.sec, e.item]; ch = true; });
+  if (ch){ Object.keys(il).slice(0, -200).forEach(k => delete il[k]); lsSet('splitItemLog', il); }
   spStore(sp, c); if (isNew) spApplySrc(sp);
   S.spEdit = null; renderSplits(); scrollTo({ top:0, behavior:'smooth' });
   if (lost.length) return toast(`已儲存。金額有變，之前已清數的 ${lost.slice(0, 3).join('、')}${lost.length > 3 ? ` 等 ${lost.length} 筆` : ''} 要重新核對`, 6000);
@@ -2878,11 +2931,12 @@ spBody.addEventListener('input', e => {
     const k = t.dataset.sp;
     if (k === 'fxRate'){ t.value = t.value.replace(/[^\d.]/g,'').replace(/(\..*)\./g,'$1'); sp.fxRate = parseFloat(t.value) || 0; }
     else if (k === 'date'){ if (t.value) sp.date = t.value; }
-    else sp[k] = t.value;
+    else { sp[k] = t.value; if (k === 'name') spAutoUi(); }
   } else if (t.dataset.spe !== undefined){
     const ex = sp.data.expenses[+t.dataset.spe];
     if (t.dataset.k === 'amt') fmtAmountInput(t);
     ex[t.dataset.k] = t.value;
+    if (t.dataset.k === 'desc') spAutoUi();
   } else if (t.dataset.spv !== undefined){
     const ex = sp.data.expenses[+t.dataset.spv];
     if (ex.mode === 'x') fmtAmountInput(t); else t.value = t.value.replace(/[^\d.]/g,'').replace(/(\..*)\./g,'$1');
@@ -2902,11 +2956,12 @@ spBody.addEventListener('change', e => {
   if (t.dataset.sp === 'currency'){ sp.currency = t.value; sp.fxRate = t.value === 'HKD' ? 1 : reRateDefault(t.value); return spRenderEd(); }
   if (t.dataset.sp === 'trip'){
     sp.trip = t.value; const c = tripObj(sp.trip)?.currency;
-    if (sp.trip){ if (c && CUR[c]){ sp.currency = c; sp.fxRate = c === 'HKD' ? 1 : reRateDefault(c); } sp.data.expenses.forEach(x => { if (x.sec !== '旅遊'){ x.sec = '旅遊'; x.item = spDefItem('旅遊'); } }); }
+    if (sp.trip){ if (c && CUR[c]){ sp.currency = c; sp.fxRate = c === 'HKD' ? 1 : reRateDefault(c); } sp.data.expenses.forEach(x => { if (x.man && x.sec !== '旅遊'){ x.sec = '旅遊'; x.item = spDefItem('旅遊'); } }); }
     return spRenderEd();
   }
   if (t.dataset.spe !== undefined){
     const ex = sp.data.expenses[+t.dataset.spe]; ex[t.dataset.k] = t.value;
+    if (t.dataset.k === 'sec' || t.dataset.k === 'item') ex.man = 1;
     if (t.dataset.k === 'sec'){ ex.item = spDefItem(t.value); return spRenderEd(); }
     spRenderRes();
   }
