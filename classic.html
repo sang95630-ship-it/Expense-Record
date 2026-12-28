@@ -2970,10 +2970,11 @@ function spStyle(id, sp, c, lang, detail = true){
   const cv = document.createElement('canvas'), g = cv.getContext('2d'); cv.width = W; cv.height = 8; const H = Math.ceil(D[id](g, kit(g), 1200)); cv.width = W * 2; cv.height = H * 2; g.scale(2, 2); D[id](g, kit(g), H); return cv;
 }
 let spiBlob = null, spiText = '', spiName = '';
-let spiRun = 0, spiSty = 'A', spiBlobs = {}, spiUrls = [];
+let spiCopied = null, spiRun = 0, spiSty = 'A', spiBlobs = {}, spiUrls = [];
 const spiIdx = () => Math.max(0, SPI_STY.findIndex(x => x[0] === spiSty));
 const spiMake = id => { const sp = S.spShare, c = spCalc(sp), lang = lsGet('splitImgLang', 'zh'), dt = lsGet('splitImgDetail', true), cv = id === 'classic' ? spCard(sp, c, lang, dt) : spStyle(id, sp, c, lang, dt); return new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('blob')), 'image/png')); };
-function spImgMark(){ const i = spiIdx(); $$('#spImgDots button').forEach((b, k) => { b.classList.toggle('on', k === i); b.setAttribute('aria-pressed', k === i); }); $('#spImgName').textContent = SPI_STY[i][1]; }
+function spImgMark(){ const i = spiIdx(); $$('#spImgDots button').forEach((b, k) => { b.classList.toggle('on', k === i); b.setAttribute('aria-pressed', k === i); }); $('#spImgName').textContent = SPI_STY[i][1];
+  $('#spImgCopy').textContent = spiCopied && spiCopied === spiBlob ? '✓ 已複製' : '複製圖片'; } // 剪貼簿是否就是畫面上這張
 // 先畫目前款式（供即時複製），其餘款式逐張在背景畫好，滑動時已可預覽
 function spImgDraw(){
   const run = ++spiRun, lang = lsGet('splitImgLang', 'zh'), v = $('#spImgView'), sp = S.spShare; spiSty = lsGet('splitImgStyle', 'A'); spiSty = SPI_STY[spiIdx()][0];
@@ -2985,16 +2986,15 @@ function spImgDraw(){
   (async () => { await put(spiSty); for (const [k] of SPI_STY){ if (run !== spiRun) return; if (k === spiSty && $(`.spi-slide[data-sty="${k}"] img`).src) continue; await new Promise(r => setTimeout(r, 30)); await put(k); } })().catch(() => {});
 }
 const spImgGo = (i, smooth) => $('#spImgView').scrollTo({ left:i * $('#spImgView').clientWidth, behavior:smooth ? 'smooth' : 'instant' });
-// 滑動停定後才更換款式並重新複製
+// 滑動停定後更換款式；不自動複製，由用家按「複製圖片」（只在打開時複製一次）
 let spiScT;
-$('#spImgView').addEventListener('scroll', () => { clearTimeout(spiScT); spiScT = setTimeout(async () => {
+$('#spImgView').addEventListener('scroll', () => { clearTimeout(spiScT); spiScT = setTimeout(() => {
   const v = $('#spImgView'), i = Math.round(v.scrollLeft / (v.clientWidth || 1)), id = SPI_STY[i]?.[0]; if (!id || id === spiSty || !$('#spImgOverlay').classList.contains('show')) return;
-  spiSty = id; lsSet('splitImgStyle', id); spiBlob = (spiBlobs[id] ||= spiMake(id)); spImgMark();
-  if (await spImgCopy()){ if (spiSty === id) toast(`已複製「${SPI_STY[i][1]}」款式`); } }, 140); }, { passive:true });
+  spiSty = id; lsSet('splitImgStyle', id); spiBlob = (spiBlobs[id] ||= spiMake(id)); spImgMark(); }, 140); }, { passive:true });
 $('#spImgDots').addEventListener('click', e => { const b = e.target.closest('[data-sty]'); if (b) spImgGo(SPI_STY.findIndex(x => x[0] === b.dataset.sty), true); });
 $('#spImgView').addEventListener('keydown', e => { const d = { ArrowLeft:-1, ArrowRight:1 }[e.key]; if (d){ e.preventDefault(); spImgGo(Math.min(SPI_STY.length - 1, Math.max(0, spiIdx() + d)), true); } });
 // ClipboardItem 接受 Promise，令複製仍屬於按鍵動作的一部分
-async function spImgCopy(){ try { await navigator.clipboard.write([new ClipboardItem({ 'image/png':spiBlob })]); return true; } catch(e){ return false; } }
+async function spImgCopy(){ const b = spiBlob; try { await navigator.clipboard.write([new ClipboardItem({ 'image/png':b })]); spiCopied = b; spImgMark(); return true; } catch(e){ return false; } }
 async function spImgShare(){
   const f = new File([await spiBlob], spiName, { type:'image/png' });
   if (navigator.canShare?.({ files:[f] })){ try { await navigator.share({ files:[f] }); } catch(e){ if (e.name !== 'AbortError') toast('未能開啟分享，請改用「複製圖片」'); } return; }
@@ -3004,10 +3004,8 @@ $('#spImgClose').addEventListener('click', () => $('#spImgOverlay').classList.re
 $('#spImgCopy').addEventListener('click', async () => toast(await spImgCopy() ? '已複製圖片，可在對話中貼上' : '此瀏覽器不能複製圖片，請按「傳送」'));
 $('#spImgShare').addEventListener('click', spImgShare);
 $('#spImgText').addEventListener('click', async () => toast(await copyText(spiText) ? '已複製文字，可貼到 WhatsApp' : '未能複製，請再試'));
-$('#spImgLang').addEventListener('click', e => { const b = e.target.closest('[data-l]'); if (b){ lsSet('splitImgLang', b.dataset.l); spImgRedo(); } });
-// 改變款式後重新複製，免得剪貼簿仍是舊圖
-async function spImgRedo(){ spImgDraw(); if (await spImgCopy()) toast('已更新並複製圖片'); }
-$('#spImgDetail').addEventListener('change', e => { lsSet('splitImgDetail', e.target.checked); spImgRedo(); });
+$('#spImgLang').addEventListener('click', e => { const b = e.target.closest('[data-l]'); if (b){ lsSet('splitImgLang', b.dataset.l); spImgDraw(); } });
+$('#spImgDetail').addEventListener('change', e => { lsSet('splitImgDetail', e.target.checked); spImgDraw(); });
 // 分享：不儲存，以編輯中的內容產生；一按即複製圖片並顯示預覽
 async function spCopy(){
   const sp = S.spEdit, n = sp.data.expenses.length, { c, err } = spCheck(sp);
