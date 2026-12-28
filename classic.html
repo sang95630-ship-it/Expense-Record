@@ -2508,12 +2508,18 @@ function spWhy(sp, c, s){
     .filter(r => r.owe || r.paid);
   return { direct, rows };
 }
+// 個人帳單的支出行 [名稱, 金額]：一起找數的人都有份而金額相同（容許差 1 個最小單位）即合併為「飯 ×2」，否則逐人列出並註明名字
+function spBillItems(sp, c, s, p, N, sep, nm){
+  const U = sp.data.people.filter(q => (c.pair[q] || q) === p);
+  return s.idx.flatMap(i => { const Q = U.filter(q => c.per[i].share[q] > 0), V = Q.map(q => c.per[i].share[q]);
+    return Q.length > 1 && Math.max(...V) - Math.min(...V) <= 1 ? [[`${nm(i)} ×${Q.length}`, V.reduce((a, v) => a + v, 0)]] : Q.map((q, k) => [(U.length > 1 ? N(q) + sep : '') + nm(i), V[k]]); });
+}
 function spWhyHtml(sp, c, s){
   const w = spWhy(sp, c, s); if (!w) return '';
-  const N = q => q === ME ? spMeName() : q, M = v => spMoney(v, c.unit, sp.currency).replace(/^(\D+) (?=[\d-])/, '$1'), all = sp.data.people, U = q => c.pair[q] || q, open = (S.spWho || {})[sp.id + '|' + s.g] || {};
+  const N = q => q === ME ? spMeName() : q, M = v => spMoney(v, c.unit, sp.currency).replace(/^(\D+) (?=[\d-])/, '$1'), all = sp.data.people, open = (S.spWho || {})[sp.id + '|' + s.g] || {};
   const av = (q, k = '') => `<i class="sp-av ${k}" aria-hidden="true">${esc([...N(q)][0].toUpperCase())}</i>`, kd = r => r.paid > r.owe ? 'get' : r.paid < r.owe ? 'pay' : '';
   const row = (a, b, k = '') => `<div class="${k}"><dt>${a}</dt><dd>${b}</dd></div>`;
-  const bill = r => { const net = r.paid - r.owe, L = net < 0 ? r.out : r.in, via = r.out.filter(x => x.via), items = all.filter(q => U(q) === r.p).flatMap(q => s.idx.filter(i => c.per[i].share[q] > 0).map(i => row(esc((q === r.p ? '' : N(q) + '：') + (sp.data.expenses[i].desc || `支出 ${i + 1}`)), M(c.per[i].share[q]))));
+  const bill = r => { const net = r.paid - r.owe, L = net < 0 ? r.out : r.in, via = r.out.filter(x => x.via), items = spBillItems(sp, c, s, r.p, N, '：', i => String(sp.data.expenses[i].desc || '').trim() || `支出 ${i + 1}`).map(([a, v]) => row(esc(a), M(v)));
     return `<section><dl>${items.join('') || row('沒有份任何支出', M(0))}${row('應夾', M(r.owe), 't')}${row('減：已付', r.paid ? `− ${M(r.paid)}` : M(0))}${row(net < 0 ? '還要付' : net > 0 ? '付多了，可收回' : '剛好，不用找數', M(Math.abs(net)), 'g')}</dl>
       ${L.map(x => `<div class="sp-wt"><u>${net < 0 ? '付給' : '收'}</u>${av(x.q, net < 0 ? 'get' : 'pay')}<span>${esc(N(x.q))}</span><b>${M(x.v)}</b></div>`).join('')}
       ${via.map(x => `<p>${esc(N(r.p))} 沒有份 ${esc(N(x.q))} 付的支出，但 ${esc(N(x.q))} 仍有錢未收齊，直接轉給 ${esc(N(x.q))} 可以少轉幾次。要付的總數不變。</p>`).join('')}<button type="button" class="link-btn sp-ws" data-spws="${s.g}" data-who="${esc(r.p)}">分享這張帳單</button></section>`; };
@@ -2530,13 +2536,13 @@ const SPW_T = {
   zh:{ why:'為何這樣轉？', bills:'每人帳單', bill:x => `${x} 的帳單`, eq:(v, ab) => `每人應夾${ab ? '約' : ''} ${v}`, eqs:(v, n) => `合計 ${v}，${n} 人平分`, ne:'計出每人應夾多少', nes:v => `合計 ${v}，只計各自有份的支出`, get:'有人付多了，要收回', pay:'有人付少了，要補回', even:'剛好，不用找數', tx:n => `付少的轉給付多的，${n} 筆找清`, paid:v => `已付 ${v}`, no:'未付過錢', back:v => `收回 ${v}`, due:v => `補 ${v}`, share:'應夾', less:'減：已付', left:'還要付', over:'付多了，可收回', to:'付給', from:'收', sep:'：', save:n => `如果逐筆支出分開找，要轉 ${n} 筆`, round:'轉帳取整數，尾數由收款人承擔', none:'沒有份任何支出', via:(a, b) => [`${a} 沒有份 ${b} 付的支出，但 ${b} 仍有錢未收齊，`, `直接轉給 ${b} 可以少轉幾次，要付的總數不變。`] },
   en:{ why:'How we settle', bills:'Everyone\'s bills', bill:x => `${x}'s bill`, eq:(v, ab) => `Each share is ${ab ? 'about ' : ''}${v}`, eqs:(v, n) => `Total ${v}, split by ${n}`, ne:'Work out each share', nes:v => `Total ${v}, counting only what each person joined`, get:'Paid too much, gets back', pay:'Paid too little, owes', even:'All square', tx:n => `${n} transfer${n > 1 ? 's' : ''} to settle`, paid:v => `Paid ${v}`, no:'Paid nothing', back:v => `Gets ${v}`, due:v => `Owes ${v}`, share:'Share', less:'Less paid', left:'Still owes', over:'Overpaid, gets back', to:'Pay', from:'From', sep:': ', save:n => `Settling each expense separately would take ${n} transfers`, round:'Transfers are rounded; the receiver absorbs the difference', none:'No expenses joined', via:(a, b) => [`${a} did not join anything ${b} paid for, but ${b} is still owed.`, `Paying ${b} directly saves transfers. The total is the same.`] } };
 function spWhyData(sp, c, s, who, lang){ // 圖片與文字版共用的內容
-  const T = SPW_T[lang] || SPW_T.zh, en = lang === 'en', N = q => q === ME ? spMeName() : q, M = v => spMoney(v, c.unit, sp.currency).replace(/^(\D+) (?=[\d-])/, '$1'), w = spWhy(sp, c, s), all = sp.data.people, U = q => c.pair[q] || q;
+  const T = SPW_T[lang] || SPW_T.zh, en = lang === 'en', N = q => q === ME ? spMeName() : q, M = v => spMoney(v, c.unit, sp.currency).replace(/^(\D+) (?=[\d-])/, '$1'), w = spWhy(sp, c, s), all = sp.data.people;
   const [, mm, dd] = sp.date.split('-'), named = sp.name.trim() && !/^分帳 \d\d\/\d\d$/.test(sp.name) ? sp.name.trim() : '', nm = i => String(sp.data.expenses[i].desc || '').trim() || SPI_T[en ? 'en' : 'zh'].item(i + 1);
   const sub = [`${dd}/${mm}`, named, c.split ? s.idx.map(nm).join('、') : ''].filter(Boolean).join('  ·  '), kd = r => Math.sign(r.paid - r.owe), one = r => ({ p:r.p, k:kd(r), n:spUnitName(r.p, s, N, en), sub:r.paid ? T.paid(M(r.paid)) : T.no, v:kd(r) > 0 ? T.back(M(r.paid - r.owe)) : kd(r) < 0 ? T.due(M(r.owe - r.paid)) : '' });
   const rnd = s.rounded ? T.round : '';
   if (who != null){ const r = w.rows.find(x => x.p === who), k = kd(r);
     const via = r.out.filter(x => x.via).flatMap(x => T.via(N(r.p), N(x.q)));
-    return { T, N, M, title:T.bill(spUnitName(r.p, s, N, en)), n:spUnitName(r.p, s, N, en), via, sub, items:all.filter(q => U(q) === r.p).flatMap(q => s.idx.filter(i => c.per[i].share[q] > 0).map(i => [(q === r.p ? '' : N(q) + T.sep) + nm(i), M(c.per[i].share[q])])), share:M(r.owe), paid:r.paid ? `− ${M(r.paid)}` : M(0), net:[k < 0 ? T.left : k > 0 ? T.over : T.even, M(Math.abs(r.paid - r.owe))], k, p:r.p, L:(k < 0 ? r.out : r.in).map(x => ({ p:x.q, n:N(x.q), v:M(x.v) })), notes:[...via, rnd].filter(Boolean) }; }
+    return { T, N, M, title:T.bill(spUnitName(r.p, s, N, en)), n:spUnitName(r.p, s, N, en), via, sub, items:spBillItems(sp, c, s, r.p, N, T.sep, nm).map(([a, v]) => [a, M(v)]), share:M(r.owe), paid:r.paid ? `− ${M(r.paid)}` : M(0), net:[k < 0 ? T.left : k > 0 ? T.over : T.even, M(Math.abs(r.paid - r.owe))], k, p:r.p, L:(k < 0 ? r.out : r.in).map(x => ({ p:x.q, n:N(x.q), v:M(x.v) })), notes:[...via, rnd].filter(Boolean) }; }
   const heads = all.filter(q => s.owe[q]), eq = heads.every(q => Math.abs(s.owe[q] - s.owe[heads[0]]) <= s.idx.length), g = k => w.rows.filter(r => kd(r) === k).map(one);
   return { T, N, M, rnd, title:T.why, sub, steps:[eq ? { h:T.eq(M(s.owe[heads[0]]), heads.some(q => s.owe[q] !== s.owe[heads[0]])), s:T.eqs(M(s.total), heads.length) } : { h:T.ne, s:T.nes(M(s.total)) }, { h:T.get, r:g(1) }, { h:T.pay, r:g(-1) }, ...(g(0).length ? [{ h:T.even, r:g(0) }] : []), { h:T.tx(s.tx.length), t:s.tx.map(x => ({ a:x.from, b:x.to, v:M(x.amt) })) }], notes:[s.tx.length < w.direct ? T.save(w.direct) : '', rnd].filter(Boolean) };
 }
@@ -2544,7 +2550,7 @@ function spWhyText(sp, who, lang){
   const c = spCalc(sp); if (who === true) return spWhy(sp, c, spiSet(c)).rows.map(r => spWhyText(sp, r.p, lang)).join('\n\n');
   const d = spWhyData(sp, c, spiSet(c), who, lang), T = d.T, C = T.sep, o = [`*${d.title}*`, d.sub, ''];
   if (d.steps) d.steps.forEach((x, i) => { o.push(`${i + 1}. ${x.h}`); if (x.s) o.push(x.s); (x.r || []).forEach(r => o.push(`- ${r.n}${C}${[r.sub, r.v].filter(Boolean).join(' → ')}`)); (x.t || []).forEach(r => o.push(`- ${d.N(r.a)} → ${d.N(r.b)}${C}${r.v}`)); o.push(''); });
-  else { d.items.forEach(([a, b]) => o.push(`- ${a}${C}${b}`)); o.push(`${T.share}${C}${d.share}`, `${T.less}${C}${d.paid}`, `*${d.net[0]}${C}${d.net[1]}*`, ''); d.L.forEach(x => o.push(`${d.k < 0 ? T.to : T.from} ${x.n}${C}${x.v}`)); }
+  else { d.items.forEach(([a, b]) => o.push(`- ${a}  ${b}`)); o.push(`${T.share}${C}${d.share}`, `${T.less}${C}${d.paid}`, `*${d.net[0]}${C}${d.net[1]}*`, ''); d.L.forEach(x => o.push(`${d.k < 0 ? T.to : T.from} ${x.n}${C}${x.v}`)); }
   return [...o, ...d.notes].join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 // 解說圖片的款式：跟隨分享圖片所選款式（SPI_STY）；head＝標題區，card＝卡片，cut＝帳單「還要付」上方的分隔線位置

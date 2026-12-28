@@ -55,6 +55,7 @@ const N = Number(process.argv[2]) || 5000, SEED = Number(process.argv[3]) || 202
         if (w.rows.some(r => r.out.some(x => x.via))) st.via++;
         w.rows.forEach(r => { const net = r.paid - r.owe; if (S1(r.items) !== r.owe || S1(r.get) - S1(r.pay) !== net || S1(r.in) - S1(r.out) !== real[r.p]) bad('解說淨額');
           r.out.forEach(x => { const joined = ex.some((e, i) => (e.g || 1) === z.g && U(e.payer) === x.q && P.some(a => U(a) === r.p && c.per[i].share[a] > 0)); if (x.via === joined) bad('代轉標記'); if (x.via) st.viaTx++; }); });
+        w.rows.forEach(r => { if (spBillItems(sp, c, z, r.p, q => q, ':', i => 'i' + i).reduce((v, x) => v + x[1], 0) !== r.owe) bad('帳單支出行加總不等於應夾'); });
         spWhyHtml(sp, c, z); });
       // 6. 拆開建議：套用後守恆、每筆都付給自己有參與的付款人
       const pl = spSplitPlan(sp, c); if (pl){ st.suggest++; const y = spClone(sp); y.data.expenses.forEach((e, i) => e.g = pl.gs[i]); const d = spCalc(y), bal = {}; P.forEach(q => bal[q] = d.sets.reduce((a,z) => a + z.pay[q], 0));
