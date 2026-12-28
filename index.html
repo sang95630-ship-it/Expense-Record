@@ -2873,7 +2873,7 @@ function spWhyHtml(sp, c, s){
       <dl><dt>應夾</dt><dd>${r.items.length ? r.items.map(x => `${esc(x.n)} ${M(x.v)}`).join(' ＋ ') + (r.items.length > 1 ? ` ＝ ${M(r.owe)}` : '') : '沒有參與'}${r.paid ? `；已付 ${M(r.paid)}` : ''}</dd>
       <dt>逐筆找數</dt><dd>${before || '不用轉帳'}</dd><dt>合併找數</dt><dd><b>${after || '不用轉帳'}</b></dd></dl>
       ${via.length ? `<p class="sp-via">${via.map(x => `沒有參與 ${esc(x.q)} 付的支出，但 ${esc(x.q)} 仍有錢未收齊，所以由 ${esc(r.p)} 直接付給 ${esc(x.q)}`).join('；')}，代替${was ? `付給 ${was}` : '原本的轉帳'}。${esc(r.p)} 要付的總數不變。</p>` : ''}</div>`; }).join('');
-  return `<details class="anim raw sp-why" data-spwhy="${s.g}"${(S.spWhy || {})[s.g] ? ' open' : ''}><summary>為何這樣轉？逐人解說 ${FOLD_BTN}</summary><div>
+  return `<details class="anim raw sp-why" data-spwhy="${s.g}"${(S.spWhy || {})[s.g] ? ' open' : ''}><summary>為何這樣轉？ ${FOLD_BTN}</summary><div>
     <p class="muted small sp-wi">逐筆找數要 ${w.direct} 筆轉帳。先把每人「已付」減「應夾」，計出要付或收回多少，再由要付的人直接轉給收款人，${s.tx.length < w.direct ? `減至 ${s.tx.length} 筆` : `仍是 ${s.tx.length} 筆`}。${s.rounded ? '每人的總數不變，只在轉帳時取整數。' : '每人的總數不變。'}</p>${rows}</div></details>`;
 }
 // 改變分套：轉帳安排隨之不同，已清數標記一律重設，避免金額剛好相同而誤標
