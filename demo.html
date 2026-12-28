@@ -514,12 +514,24 @@ a{color:inherit}
 .sp-set{margin-top:10px;padding:10px 12px 4px;border:1px solid var(--line);border-radius:12px}
 .sp-seth{display:flex;align-items:baseline;gap:8px;font-size:14px;padding-bottom:4px}
 .sp-seth .small{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sp-w{padding:10px 0;border-top:1px solid var(--line);font-size:14px}
-.sp-wh{display:flex;justify-content:space-between;gap:8px;font-variant-numeric:tabular-nums}
-.sp-w dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:6px 0 0;font-size:13px;line-height:1.5}
-.sp-w dt{color:var(--muted)}.sp-w dd{margin:0;font-variant-numeric:tabular-nums}
-.sp-wi{margin:4px 0 10px;line-height:1.5}
-.sp-via{margin:8px 0 0;padding:8px 10px;border-radius:10px;background:var(--surface-2);font-size:13px;line-height:1.5}
+.sp-why{--w-pay:#D9642B;--w-get:#2A78D6}
+.sp-step{display:flex;gap:12px;position:relative;padding-bottom:18px;font-size:15px}
+.sp-step>i{flex:none;width:28px;height:28px;border-radius:50%;background:var(--primary);color:var(--primary-ink);display:grid;place-items:center;font-style:normal;font-weight:700;font-size:14px}
+.sp-step:not(:last-child)::before{content:"";position:absolute;left:13px;top:32px;bottom:4px;width:2px;background:var(--line)}
+.sp-step>div{flex:1;min-width:0;padding-top:3px}.sp-step h5{margin:0;font-size:15px}.sp-step p{margin:2px 0 0;font-size:13px;color:var(--muted);line-height:1.5}
+.sp-av{display:inline-grid;place-items:center;flex:none;width:26px;height:26px;border-radius:50%;color:#fff;font-style:normal;font-weight:700;font-size:12px;background:#5C6B7A}.sp-av.pay{background:var(--w-pay)}.sp-av.get{background:var(--w-get)}
+.sp-who+.sp-who,.sp-wt+.sp-wt{border-top:1px solid var(--line)}
+.sp-who>button{display:flex;align-items:center;gap:9px;width:100%;min-height:52px;margin:0;padding:6px 0;border:0;background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer}
+.sp-who>button span{flex:1;min-width:0;overflow-wrap:anywhere}.sp-who small{display:block;font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.sp-who>button b{white-space:nowrap;font-variant-numeric:tabular-nums}.sp-who svg{flex:none;width:14px;height:14px;color:var(--muted);transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+.sp-who.on svg{transform:rotate(180deg)}
+.sp-bl{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows .28s cubic-bezier(.2,.8,.2,1),visibility .28s}.sp-who.on .sp-bl{grid-template-rows:1fr;visibility:visible}
+.sp-bl>div{overflow:hidden;min-height:0}.sp-bl section{margin:2px 0 12px;padding:6px 14px 10px;border-radius:14px;background:var(--surface-2)}
+.sp-bl dl{margin:0}.sp-bl dl div{display:flex;justify-content:space-between;gap:12px;padding:6px 0;font-size:14px}.sp-bl dt{color:var(--muted);min-width:0;overflow-wrap:anywhere}.sp-bl dd{margin:0;white-space:nowrap;font-variant-numeric:tabular-nums}
+.sp-bl dl .t{border-top:1px solid var(--line)}.sp-bl dl .g{border-top:2px solid var(--ink);font-size:16px;font-weight:700}.sp-bl dl .g dt{color:var(--ink)}
+.sp-wt{display:flex;align-items:center;gap:7px;padding:8px 0;font-size:15px}.sp-wt span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}.sp-wt u,.sp-wt b{flex:none}.sp-wt b{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}.sp-wt u{text-decoration:none;color:var(--muted)}
+.sp-bl .sp-wt{border-top:1px solid var(--line);font-size:14px}
+@media (prefers-reduced-motion:reduce){.sp-bl,.sp-who svg{transition:none}}
 .spi-view{display:flex;height:50vh;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;border-radius:16px;background:var(--surface-2);margin:8px 0 10px;outline-offset:2px}
 .spi-view::-webkit-scrollbar{display:none}
 .spi-slide{flex:0 0 100%;height:100%;overflow-y:auto;scroll-snap-align:center;scroll-snap-stop:always;scrollbar-width:none}
@@ -3078,7 +3090,7 @@ function spSplitPlan(sp, c){
   const y = spClone(sp); y.data.expenses.forEach(e => e.g = Math.max(0, payers.indexOf(U(e.payer))) + 1);
   return { gs:y.data.expenses.map(e => e.g), names:spSets(y).map(g => spSetLbl(y, g)), tx:spCalc(y).tx.length };
 }
-/* 解說「為何這樣轉」：逐人列出 應付組成 → 本來逐筆找付款人要付／收誰 → 合併後實際轉帳；轉給自己沒有欠款的人時標示「代轉」。
+/* 解說「為何這樣轉」：四步（每人應夾 → 付多了 → 付少了 → 怎樣轉），按名字展開個人帳單（應夾 − 已付 ＝ 還要付）；轉給自己沒有欠款的人時加一句說明。
    資料由 spWhy 計算（供測試核對），一套只有一個付款人時不需要解說 */
 // 一起找數時的稱呼：Pang（連 Roy）；en 用於英文訊息
 const spUnitName = (p, s, N = x => x, en) => { const w = (s.with[p] || []).map(N); return N(p) + (w.length ? en ? ` (+${w.join(', ')})` : `（連 ${w.join('、')}）` : ''); };
@@ -3098,16 +3110,20 @@ function spWhy(sp, c, s){
 }
 function spWhyHtml(sp, c, s){
   const w = spWhy(sp, c, s); if (!w) return '';
-  const M = v => spMoney(v, c.unit, sp.currency), li = (verb, a) => a.map(x => `${verb} ${esc(x.q)} ${M(x.v)}`).join('、');
-  const rows = w.rows.map(r => {
-    const net = r.paid - r.owe, via = r.out.filter(x => x.via), was = r.pay.map(x => esc(x.q)).join('、');
-    const before = [li('付', r.pay), li('收', r.get)].filter(Boolean).join('；'), after = [li('付', r.out), li('收', r.in)].filter(Boolean).join('；');
-    return `<div class="sp-w"><div class="sp-wh"><b>${esc(r.label)}</b><span class="${net > 0 ? 'st-ok-t' : net < 0 ? 'st-warn-t' : 'muted'}">${net ? `${net > 0 ? '收回' : '要付'} ${M(Math.abs(net))}` : '不用找數'}</span></div>
-      <dl><dt>應夾</dt><dd>${r.items.length ? r.items.map(x => `${esc(x.n)} ${M(x.v)}`).join(' ＋ ') + (r.items.length > 1 ? ` ＝ ${M(r.owe)}` : '') : '沒有參與'}${r.paid ? `；已付 ${M(r.paid)}` : ''}</dd>
-      <dt>逐筆找數</dt><dd>${before || '不用轉帳'}</dd><dt>合併找數</dt><dd><b>${after || '不用轉帳'}</b></dd></dl>
-      ${via.length ? `<p class="sp-via">${via.map(x => `沒有參與 ${esc(x.q)} 付的支出，但 ${esc(x.q)} 仍有錢未收齊，所以由 ${esc(r.p)} 直接付給 ${esc(x.q)}`).join('；')}，代替${was ? `付給 ${was}` : '原本的轉帳'}。${esc(r.p)} 要付的總數不變。</p>` : ''}</div>`; }).join('');
+  const N = q => q === ME ? spMeName() : q, M = v => spMoney(v, c.unit, sp.currency).replace(/^(\D+) (?=[\d-])/, '$1'), all = sp.data.people, U = q => c.pair[q] || q, open = (S.spWho || {})[sp.id + '|' + s.g] || {};
+  const av = (q, k = '') => `<i class="sp-av ${k}" aria-hidden="true">${esc([...N(q)][0].toUpperCase())}</i>`, kd = r => r.paid > r.owe ? 'get' : r.paid < r.owe ? 'pay' : '';
+  const row = (a, b, k = '') => `<div class="${k}"><dt>${a}</dt><dd>${b}</dd></div>`;
+  const bill = r => { const net = r.paid - r.owe, L = net < 0 ? r.out : r.in, via = r.out.filter(x => x.via), items = all.filter(q => U(q) === r.p).flatMap(q => s.idx.filter(i => c.per[i].share[q] > 0).map(i => row(esc((q === r.p ? '' : N(q) + '：') + (sp.data.expenses[i].desc || `支出 ${i + 1}`)), M(c.per[i].share[q]))));
+    return `<section><dl>${items.join('') || row('沒有份任何支出', M(0))}${row('應夾', M(r.owe), 't')}${row('減：已付', r.paid ? `− ${M(r.paid)}` : M(0))}${row(net < 0 ? '還要付' : net > 0 ? '付多了，可收回' : '剛好，不用找數', M(Math.abs(net)), 'g')}</dl>
+      ${L.map(x => `<div class="sp-wt"><u>${net < 0 ? '付給' : '收'}</u>${av(x.q, net < 0 ? 'get' : 'pay')}<span>${esc(N(x.q))}</span><b>${M(x.v)}</b></div>`).join('')}
+      ${via.map(x => `<p>${esc(N(r.p))} 沒有份 ${esc(N(x.q))} 付的支出，但 ${esc(N(x.q))} 仍有錢未收齊，直接轉給 ${esc(N(x.q))} 可以少轉幾次。要付的總數不變。</p>`).join('')}</section>`; };
+  const who = r => { const net = r.paid - r.owe, on = !!open[r.p]; return `<div class="sp-who${on ? ' on' : ''}"><button type="button" data-spwho="${esc(r.p)}" data-g="${esc(sp.id)}|${s.g}" aria-expanded="${on}">${av(r.p, kd(r))}<span>${esc(spUnitName(r.p, s, N))}<small>${r.paid ? `已付 ${M(r.paid)}` : '未付過錢'}</small></span>${net ? `<b>${net > 0 ? '收回' : '補'} ${M(Math.abs(net))}</b>` : ''}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="sp-bl"><div>${bill(r)}</div></div></div>`; };
+  const heads = all.filter(q => s.owe[q]), eq = heads.every(q => Math.abs(s.owe[q] - s.owe[heads[0]]) <= s.idx.length), get = w.rows.filter(r => r.paid > r.owe), pay = w.rows.filter(r => r.paid < r.owe), even = w.rows.filter(r => r.paid === r.owe);
+  const steps = [eq ? [`每人應夾${all.some(q => s.owe[q] && s.owe[q] !== s.owe[heads[0]]) ? '約' : ''} ${M(s.owe[heads[0]])}`, `<p>合計 ${M(s.total)}，${heads.length} 人平分</p>`] : ['計出每人應夾多少', `<p>合計 ${M(s.total)}，只計各自有份的支出，所以每人不同</p>`],
+    ['有人付多了，要收回', get.map(who).join('')], ['有人付少了，要補回', pay.map(who).join('')], ...(even.length ? [['剛好，不用找數', even.map(who).join('')]] : []),
+    [`付少的轉給付多的，${s.tx.length} 筆找清`, s.tx.map(x => `<div class="sp-wt">${av(x.from, 'pay')}<span>${esc(N(x.from))}</span><u>→</u>${av(x.to, 'get')}<span>${esc(N(x.to))}</span><b>${M(x.amt)}</b></div>`).join('') + `<p>${s.tx.length < w.direct ? `如果逐筆支出分開找，要轉 ${w.direct} 筆。每人付出的總數一樣。` : ''}${s.rounded ? '轉帳取整數，尾數由收款人承擔。' : ''}</p>`]];
   return `<details class="anim raw sp-why" data-spwhy="${s.g}"${(S.spWhy || {})[s.g] ? ' open' : ''}><summary>為何這樣轉？ ${FOLD_BTN}</summary><div>
-    <p class="muted small sp-wi">逐筆找數要 ${w.direct} 筆轉帳。先把每人「已付」減「應夾」，計出要付或收回多少，再由要付的人直接轉給收款人，${s.tx.length < w.direct ? `減至 ${s.tx.length} 筆` : `仍是 ${s.tx.length} 筆`}。${s.rounded ? '每人的總數不變，只在轉帳時取整數。' : '每人的總數不變。'}</p>${rows}</div></details>`;
+    <p class="muted small" style="margin:4px 0 14px">按名字可以看那個人的帳單</p>${steps.map(([h, b], i) => `<div class="sp-step"><i>${i + 1}</i><div><h5>${h}</h5>${b}</div></div>`).join('')}</div></details>`;
 }
 // 改變分套：轉帳安排隨之不同，已清數標記一律重設，避免金額剛好相同而誤標
 function spRegroup(gs){
@@ -3681,6 +3697,8 @@ spBody.addEventListener('change', e => {
   }
 });
 spBody.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'spNewP'){ e.preventDefault(); spAddPerson(e.target.value, true); } });
+spBody.addEventListener('click', e => { const b = e.target.closest('[data-spwho]'); if (!b) return; // 展開／收起個人帳單；重畫結果後保留
+  const on = b.parentElement.classList.toggle('on'), m = (S.spWho = S.spWho || {}); b.setAttribute('aria-expanded', on); (m[b.dataset.g] = m[b.dataset.g] || {})[b.dataset.spwho] = on; });
 spBody.addEventListener('click', async e => {
   const b = e.target.closest('button, [data-spopen]'); if (!b) return;
   const sp = S.spEdit;
