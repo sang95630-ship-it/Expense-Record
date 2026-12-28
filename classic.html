@@ -709,7 +709,7 @@ a{color:inherit}
         <label class="field">常用參加者<input class="text-in" id="spPeopleIn" type="text" placeholder="以逗號分隔，例如 Amy, Ben" autocomplete="off"></label>
         <div class="field">一起找數（情侶／家人）<div id="spPairBox"></div><button class="ghost" id="spPairAdd" type="button">＋ 新增一對</button></div>
         <button class="primary" id="spPeopleSave" type="button" style="margin-top:10px">儲存</button>
-        <p class="hint small" style="margin-top:8px">複製到 WhatsApp 的文字以此名字代替「我」，App 內仍顯示「我」。常用參加者按此次序顯示為快選（其後附上你常用的其他名字）。一起找數的兩人會當作一個單位，由前者一次過付清兩人的錢；只影響之後新增的分帳。</p>
+        <p class="hint small" style="margin-top:8px">複製到 WhatsApp 的文字以此名字代替「我」，App 內仍顯示「我」。常用參加者按此次序顯示為快選（其後附上你常用的其他名字）。一起找數的兩人會當作一個單位，由前者一次過付清兩人的錢，亦可選「我」；只影響之後新增的分帳。</p>
       </div>
       <h2>每月預算</h2>
       <div class="card">
@@ -2378,7 +2378,7 @@ function spAutoUi(){
 }
 function spNewExp(sp){ const sec = sp.trip ? '旅遊' : '日常'; return { id:uid().replace(/-/g,'').slice(0,8), desc:'', amt:'', payer:sp.data.people.includes(ME) ? ME : sp.data.people[0] || '', mode:'eq', inc:{}, w:{}, x:{}, sec, item:spDefItem(sec) }; }
 function spNew(){
-  const sp = { id:'sp' + uid().replace(/-/g,'').slice(0,12), name:'', date:todayStr(), currency:'HKD', fxRate:1, trip:'', status:'open', settledAt:'', data:{ people:[ME], expenses:[], done:{}, round:lsGet('splitRound', true), pairs:spPairList() } };
+  const sp = { id:'sp' + uid().replace(/-/g,'').slice(0,12), name:'', date:todayStr(), currency:'HKD', fxRate:1, trip:'', status:'open', settledAt:'', data:{ people:[ME], expenses:[], done:{}, round:lsGet('splitRound', true), pairs:spPairList(), pairBook:lsGet('splitPairBook', true) } };
   sp.data.expenses.push(spNewExp(sp)); return sp;
 }
 // 單筆支出的分攤（最小單位整數）
@@ -2443,15 +2443,22 @@ function spGOpts(sp, i){
 const spTxKey = t => `${t.from}|${t.to}|${t.amt}${t.g > 1 ? '|' + t.g : ''}`;
 // 建議拆開：未分套、有 2 個或以上付款人，而且各筆支出的參與者不同 → 按付款人分套（各人只付給自己有參與的付款人）
 /* 一起找數（情侶／家人）：[找數的人, 由他一併找數的人]，存於 Settings 鍵 split.pairs（JSON）。兩人當作一個單位計算，之間不列轉帳；
-   新分帳建立時把設定抄入 data.pairs（舊分帳及日後改設定均不影響），data.pairOff＝此分帳不套用。「我」不參與配對，免得影響入帳 */
+   新分帳建立時把設定抄入 data.pairs（舊分帳及日後改設定均不影響），data.pairOff＝此分帳不套用。
+   「我」亦可配對：data.pairBook（預設開）＝按實際付款入帳——我幫對方找數時，對方的部分亦計入我的支出；由對方幫我找數時，我的部分不入帳。關閉則各自只記自己的部分 */
 const spPairList = () => { try { const a = JSON.parse(S.settings['split.pairs'] || '[]'); return Array.isArray(a) ? a.filter(x => Array.isArray(x) && x[0] && x[1] && x[0] !== x[1]) : []; } catch(e){ return []; } };
 function spPairs(sp, all){ // {由人找數的人: 找數的人}，只計兩人都在場
   const P = sp.data.people, m = {}; if (sp.data.pairOff && !all) return m;
-  const L = (sp.data.pairs || []).filter(([h, q]) => h !== ME && q !== ME && P.includes(h) && P.includes(q));
+  const L = (sp.data.pairs || []).filter(([h, q]) => P.includes(h) && P.includes(q));
   L.forEach(([h, q]) => { if (!m[q] && !m[h] && !Object.values(m).includes(q)) m[q] = h; });
   return m;
 }
-const spPairTxt = m => Object.values(Object.entries(m).reduce((a, [q, h]) => { (a[h] = a[h] || [h, []])[1].push(q); return a; }, {})).map(([h, q]) => `${h} 幫 ${q.join('、')} 找數`).join('；');
+// 計入我支出的人：平時只有「我」
+const spWith = c => c.book.length > 1 ? `（連 ${c.book.slice(1).join('、')}）` : '';
+function spBook(sp, pair){
+  if (!sp.data.people.includes(ME)) return []; if (sp.data.pairBook === false) return [ME];
+  return pair[ME] ? [] : [ME, ...Object.keys(pair).filter(q => pair[q] === ME)];
+}
+const spPairTxt = m => Object.values(Object.entries(m).reduce((a, [q, h]) => { (a[h] = a[h] || [h, []])[1].push(q); return a; }, {})).map(([h, q]) => `${h} 幫 ${q.join('、')} 找數`.replace(/ ?我 ?/g, '我')).join('；');
 function spSplitPlan(sp, c){
   if (c.split || sp.data.noSplit) return null;
   const P = sp.data.people, ok = sp.data.expenses.map((e,i) => i).filter(i => !c.per[i].err);
@@ -2530,15 +2537,16 @@ function spCalc(sp){
   });
   const tx = sets.flatMap(s => s.tx);
   const settle = Object.fromEntries(P.map(p => [p, sets.reduce((a,s) => a + s.net[p], 0)])); // 各人最後要找的數（已併入一起找數的人）
-  return { unit, paid, owe, net, settle, pair, per, rounded:sets.some(s => s.rounded), sets, split:sets.length > 1, tx, optimal:sets.every(s => s.optimal), total:per.reduce((a,r) => a + (r.err ? 0 : r.T), 0), errs:per.filter(r => r.err) };
+  const book = spBook(sp, pair);
+  return { unit, paid, owe, net, settle, pair, book, mine:book.reduce((a,p) => a + owe[p], 0), per, rounded:sets.some(s => s.rounded), sets, split:sets.length > 1, tx, optimal:sets.every(s => s.optimal), total:per.reduce((a,r) => a + (r.err ? 0 : r.T), 0), errs:per.filter(r => r.err) };
 }
 // 我的份額 → 記帳簿紀錄（每筆支出一筆）
 function spRecords(sp, c){
   const rate = sp.currency === 'HKD' ? 1 : Number(sp.fxRate);
   return sp.data.expenses.map((e,i) => {
-    const r = c.per[i], mine = r.err ? 0 : r.share[ME]; if (!(mine > 0)) return null;
+    const r = c.per[i], mine = r.err ? 0 : c.book.reduce((a,p) => a + r.share[p], 0), wt = c.book.filter(p => p !== ME && r.share[p] > 0); if (!(mine > 0)) return null;
     const orig = mine / c.unit;
-    return { id:`${sp.id}_${e.id}`, date:sp.date, section:e.sec, item:e.item, amount:round2(orig * rate), remark:`AA：${sp.name}${e.desc && e.desc !== sp.name ? "·" + e.desc : ""}`,
+    return { id:`${sp.id}_${e.id}`, date:sp.date, section:e.sec, item:e.item, amount:round2(orig * rate), remark:`AA：${sp.name}${e.desc && e.desc !== sp.name ? "·" + e.desc : ""}${wt.length ? `（連 ${wt.join('、')}）` : ''}`,
       currency:sp.currency, fxRate:rate, origAmount:orig, trip:e.sec === '旅遊' ? sp.trip : '' };
   }).filter(Boolean);
 }
@@ -2615,7 +2623,7 @@ function renderSplits(){
       <div class="trip-head"><div><b>${esc(sp.name)}</b><span class="sp-st ${st}">${SP_ST[st]}</span>
         <div class="sub muted small">${ddmm(sp.date)}，${sp.data.people.length} 人，${sp.data.expenses.length} 筆${c.split ? '，分開找數' : ''}${sp.trip ? `，${esc(sp.trip)}` : ''}${pend[sp.id] ? '，待同步' : ''}</div></div>
         <span class="num sp-total">${M(c.total)}</span></div>
-      <div class="muted small">${sp.data.people.includes(ME) ? `我應夾 ${M(c.owe[ME] || 0)}${cur !== 'HKD' ? `（≈ ${money(round2((c.owe[ME] || 0) / u * rate))}）` : ''}` : '計算工具（我沒有參與，不入帳）'}</div>
+      <div class="muted small">${sp.data.people.includes(ME) ? !c.book.length ? `由 ${esc(c.pair[ME])} 幫我找數，不入帳` : `我應夾${esc(spWith(c))} ${M(c.mine)}${cur !== 'HKD' ? `（≈ ${money(round2(c.mine / u * rate))}）` : ''}` : '計算工具（我沒有參與，不入帳）'}</div>
       ${open.length ? `<div class="sp-open">${open.map(t => spTxHtml(t, M, sp.id, c.split ? spSetLbl(sp, t.g) : '')).join('')}</div>` : ''}
     </div>`;
   }).join('');
@@ -2684,7 +2692,7 @@ function spTripInfo(name){
   const list = S.splits.filter(sp => sp.trip === name); if (!list.length) return '';
   let mine = 0, due = 0;
   list.forEach(sp => { spNorm(sp); const c = spCalc(sp), r = sp.currency === 'HKD' ? 1 : sp.fxRate;
-    mine += (c.owe[ME] || 0) / c.unit * r; c.tx.filter(t => !t.done && t.to === ME).forEach(t => due += t.amt / c.unit * r); });
+    mine += c.mine / c.unit * r; c.tx.filter(t => !t.done && t.to === ME).forEach(t => due += t.amt / c.unit * r); });
   return `<div class="sub muted small">🧾 ${list.length} 個分帳：我應夾 ${money(round2(mine))} 已計入上方合計${due ? `；已代付、未收回 ${money(round2(due))}（不計入）` : ''}</div>`;
 }
 function spRenderEd(){
@@ -2726,9 +2734,9 @@ function spRenderRes(){
   c.per.forEach((r,i) => {
     const h = $(`#spBody [data-sphint="${i}"]`), e = sp.data.expenses[i]; if (!h) return;
     if (r.err){ h.className = 'hint small st-warn-t'; h.textContent = r.err; return; }
-    const k = P.filter(p => r.share[p] > 0).length, mine = r.share[ME];
+    const k = P.filter(p => r.share[p] > 0).length, mine = c.book.reduce((a,p) => a + r.share[p], 0);
     h.className = 'hint small';
-    h.textContent = `${k} 人夾` + (!sp.data.people.includes(ME) ? '' : mine > 0 ? `，我應夾 ${M(mine)}${hk(mine)}，記入 ${e.sec}·${e.item}${e.auto && !e.man ? '（自動）' : ''}` : '，我不用夾（不會入帳）');
+    h.textContent = `${k} 人夾` + (!sp.data.people.includes(ME) ? '' : !c.book.length ? `，由 ${c.pair[ME]} 幫我找數（不會入帳）` : mine > 0 ? `，我應夾${spWith(c)} ${M(mine)}${hk(mine)}，記入 ${e.sec}·${e.item}${e.auto && !e.man ? '（自動）' : ''}` : '，我不用夾（不會入帳）');
   });
   const plan = spSplitPlan(sp, c);
   // 內容改名後更新「與誰一起計」選單（使用中的選單除外）
@@ -2736,12 +2744,13 @@ function spRenderRes(){
   $('#spRes').innerHTML = `<strong>計算結果</strong>
     <div class="muted small" style="margin:4px 0 8px">合計 ${M(c.total)}${hk(c.total)}${c.errs.length ? `，${c.errs.length} 筆支出未完成` : ''}</div>
     <table class="sp-tbl"><thead><tr><th>參加者</th><th>已付</th><th>應夾</th><th>找數</th></tr></thead><tbody>
-    ${P.map(p => { const v = c.settle[p]; return `<tr><td>${esc(p)}</td><td>${M(c.paid[p])}</td><td>${M(c.owe[p])}</td>${c.pair[p] ? `<td class="muted">由 ${esc(c.pair[p])} 找數</td>` : `<td class="${v > 0 ? 'st-ok-t' : v < 0 ? 'st-warn-t' : ''}">${v > 0 ? '收 ' : v < 0 ? '付 ' : ''}${M(Math.abs(v))}</td>`}</tr>`; }).join('')}
+    ${P.map(p => { const v = c.settle[p]; return `<tr><td>${esc(p)}</td><td>${M(c.paid[p])}</td><td>${M(c.owe[p])}</td>${c.pair[p] ? `<td class="muted">${c.pair[p] === ME ? '由我找數' : `由 ${esc(c.pair[p])} 找數`}</td>` : `<td class="${v > 0 ? 'st-ok-t' : v < 0 ? 'st-warn-t' : ''}">${v > 0 ? '收 ' : v < 0 ? '付 ' : ''}${M(Math.abs(v))}</td>`}</tr>`; }).join('')}
     </tbody></table>
     ${plan ? `<div class="sp-plan"><b>可分開找數：${esc(plan.names.map(x => spShort(x, 10)).join('／'))} 各自計</b>
       <span>有人沒有參與部分支出。合併計算 ${c.tx.length} 筆轉帳，但可能要付給與自己無關的付款人；分開後 ${plan.tx} 筆，每人只付自己有參與的部分。</span>
       <div><button class="primary" type="button" id="spSplitGo">分開找數</button><button class="ghost" type="button" id="spSplitNo">保持合併</button></div></div>` : ''}
     ${Object.keys(spPairs(sp, true)).length ? `<label class="check sp-round"><input type="checkbox" id="spPairOn"${sp.data.pairOff ? '' : ' checked'}> 一起找數：${esc(spPairTxt(spPairs(sp, true)))}</label>` : ''}
+    ${c.pair[ME] || Object.values(c.pair).includes(ME) ? `<label class="check sp-round"><input type="checkbox" id="spPairBook"${sp.data.pairBook === false ? '' : ' checked'}> ${c.pair[ME] ? `${esc(c.pair[ME])} 幫我付，我的部分不入帳` : `${esc(Object.keys(c.pair).filter(q => c.pair[q] === ME).join('、'))} 的部分也計入我的支出`}</label>` : ''}
     ${u > 1 ? `<label class="check sp-round"><input type="checkbox" id="spRound"${sp.data.round ? ' checked' : ''}> 轉帳取整數</label>
       ${c.rounded ? `<p class="hint small sp-rnote">各人付款四捨五入至整數，尾數由收款人負責：${P.map(p => [p, c.sets.reduce((a,s) => a + s.pay[p] - s.net[p], 0)]).filter(x => x[1] && c.tx.some(t => t.to === x[0])).map(([p,v]) => `${esc(p)} ${v > 0 ? '多收' : '少收'} ${M(Math.abs(v))}`).join('、') || '沒有相差'}。</p>` : ''}` : ''}
     ${c.split ? `<div class="sp-sub">分開找數，各自計（共 ${c.tx.length} 筆轉帳）</div>
@@ -2947,6 +2956,7 @@ spBody.addEventListener('input', e => {
 spBody.addEventListener('change', e => {
   const t = e.target, sp = S.spEdit; if (!sp) return;
   if (t.id === 'spPairOn'){ if (t.checked) delete sp.data.pairOff; else sp.data.pairOff = true; return spRenderRes(); }
+  if (t.id === 'spPairBook'){ sp.data.pairBook = t.checked; lsSet('splitPairBook', t.checked); return spRenderRes(); }
   if (t.id === 'spRound'){ sp.data.round = t.checked; lsSet('splitRound', t.checked); return spRenderRes(); }
   if (t.tagName !== 'SELECT') return;
   if (t.dataset.spg !== undefined){
@@ -3311,7 +3321,7 @@ $('#budSave').addEventListener('click', async () => {
 });
 // 一起找數設定：名單取自上方常用參加者（包括未儲存的輸入）及用過的名字
 function spPairRender(){
-  const L = S.pairEd || [], names = [...new Set([...$('#spPeopleIn').value.split(/[,，、]/).map(x => x.trim().slice(0, 12)), ...spPeopleList(), ...Object.keys(lsGet('splitPeople', {})), ...L.flat()])].filter(x => x && x !== ME && x !== '-');
+  const L = S.pairEd || [], names = [...new Set([ME, ...$('#spPeopleIn').value.split(/[,，、]/).map(x => x.trim().slice(0, 12)), ...spPeopleList(), ...Object.keys(lsGet('splitPeople', {})), ...L.flat()])].filter(x => x && x !== '-');
   const sel = (i, k) => `<select class="text-in" data-pr="${i}" data-k="${k}"><option value="">選擇</option>${names.map(n => `<option${n === L[i][k] ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>`;
   $('#spPairBox').innerHTML = L.map((x, i) => `<div class="sp-pair">${sel(i, 0)}<span>幫</span>${sel(i, 1)}<span>找數</span><button type="button" class="ghost" data-prdel="${i}" aria-label="刪除這一對">×</button></div>`).join('');
 }

@@ -25,7 +25,7 @@ const N = Number(process.argv[2]) || 5000, SEED = Number(process.argv[3]) || 202
         if (mode === 'w') P.forEach(q => e.w[q] = on.includes(q) ? String(1 + R(4)) : '0');
         if (mode === 'x'){ let l = T; on.forEach((q, j) => { const v = j === on.length - 1 ? l : R(l + 1); l -= v; e.x[q] = String(v / u); }); }
         st.mode[mode]++; return e; });
-      const sum = ex.reduce((a,e) => a + e.T, 0), sp = { id:'t', name:'T', date:'2026-12-27', currency:cur, fxRate:cur === 'JPY' ? .05 : 1, trip:'', status:'open', data:{ people:P, expenses:ex, done:{}, round:rnd() < .5, pairs:n > 3 && rnd() < .5 ? [[P[1], P[2]], ...(n > 5 && rnd() < .5 ? [[P[4], P[3]]] : []), ...(n > 6 && rnd() < .3 ? [[P[1], P[6]]] : [])] : [] } };
+      const sum = ex.reduce((a,e) => a + e.T, 0), sp = { id:'t', name:'T', date:'2026-12-27', currency:cur, fxRate:cur === 'JPY' ? .05 : 1, trip:'', status:'open', data:{ people:P, expenses:ex, done:{}, round:rnd() < .5, pairs:n > 3 && rnd() < .5 ? [[[P[1], P[2]], [P[0], P[2]], [P[1], P[0]]][R(3)], ...(n > 5 && rnd() < .5 ? [[P[4], P[3]]] : []), ...(n > 6 && rnd() < .3 ? [[P[1], P[6]]] : [])] : [], pairBook:rnd() < .7 } };
       const pm = {}; sp.data.pairs.forEach(([h, q]) => pm[q] = h); const U = q => pm[q] || q; if (sp.data.pairs.length) st.pairs++;
       const bad = k => { if (fails.length < 10) fails.push({ t, k, ex:JSON.stringify(ex) }); st.bad = (st.bad || 0) + 1; };
       if (!(sum < 8000 * u)) bad('總額超出範圍');
@@ -63,7 +63,7 @@ const N = Number(process.argv[2]) || 5000, SEED = Number(process.argv[3]) || 202
       // 7. 清數 key 不重複、WhatsApp 每筆轉帳各一行、我的份額＝記帳紀錄
       if (new Set(c.tx.map(spTxKey)).size !== c.tx.length) bad('清數 key 重複');
       if (spText(sp, c).split('\n').filter(x => x.includes(' → ')).length !== c.tx.length) bad('WhatsApp 行數');
-      if (Math.round(spRecords(sp, c).reduce((a,x) => a + x.origAmount, 0) * u) !== c.owe['我']) bad('記帳份額');
+      if (Math.round(spRecords(sp, c).reduce((a,x) => a + x.origAmount, 0) * u) !== P.reduce((a, q) => a + ((sp.data.pairBook ? U(q) : q) === '我' ? c.owe[q] : 0), 0)) bad('記帳份額');
       st.n++; st.maxTotal = Math.max(st.maxTotal, sum / u); st.minTotal = Math.min(st.minTotal, sum / u); st.people[n] = (st.people[n] || 0) + 1; st.cur[cur] = (st.cur[cur] || 0) + 1;
     }
     return { st, fails };
