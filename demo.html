@@ -517,7 +517,7 @@ a{color:inherit}
 .sp-why{--w-pay:#D9642B;--w-get:#2A78D6}
 .sp-step{display:flex;gap:12px;position:relative;padding-bottom:18px;font-size:15px}
 .sp-step>i{flex:none;width:28px;height:28px;border-radius:50%;background:var(--primary);color:var(--primary-ink);display:grid;place-items:center;font-style:normal;font-weight:700;font-size:14px}
-.sp-step:not(:last-child)::before{content:"";position:absolute;left:13px;top:32px;bottom:4px;width:2px;background:var(--line)}
+.sp-step:has(+ .sp-step)::before{content:"";position:absolute;left:13px;top:32px;bottom:4px;width:2px;background:var(--line)}
 .sp-step>div{flex:1;min-width:0;padding-top:3px}.sp-step h5{margin:0;font-size:15px}.sp-step p{margin:2px 0 0;font-size:13px;color:var(--muted);line-height:1.5}
 .sp-av{display:inline-grid;place-items:center;flex:none;width:26px;height:26px;border-radius:50%;color:#fff;font-style:normal;font-weight:700;font-size:12px;background:#5C6B7A}.sp-av.pay{background:var(--w-pay)}.sp-av.get{background:var(--w-get)}
 .sp-who+.sp-who,.sp-wt+.sp-wt{border-top:1px solid var(--line)}
@@ -531,13 +531,14 @@ a{color:inherit}
 .sp-bl dl .t{border-top:1px solid var(--line)}.sp-bl dl .g{border-top:2px solid var(--ink);font-size:16px;font-weight:700}.sp-bl dl .g dt{color:var(--ink)}
 .sp-wt{display:flex;align-items:center;gap:7px;padding:8px 0;font-size:15px}.sp-wt span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}.sp-wt u,.sp-wt b{flex:none}.sp-wt b{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}.sp-wt u{text-decoration:none;color:var(--muted)}
 .sp-bl .sp-wt{border-top:1px solid var(--line);font-size:14px}
+.sp-ws{display:block;margin:6px 0 0 auto;padding:8px 0;font-size:14px}.sp-wsa{width:100%;margin:16px 0 4px}
 @media (prefers-reduced-motion:reduce){.sp-bl,.sp-who svg{transition:none}}
 .spi-view{display:flex;height:50vh;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none;border-radius:16px;background:var(--surface-2);margin:8px 0 10px;outline-offset:2px}
 .spi-view::-webkit-scrollbar{display:none}
 .spi-slide{flex:0 0 100%;height:100%;overflow-y:auto;scroll-snap-align:center;scroll-snap-stop:always;scrollbar-width:none}
 .spi-slide img{display:block;width:100%;height:auto;border-radius:16px;outline:1px solid var(--line);outline-offset:-1px}
 .spi-nav{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;margin-bottom:12px;font-size:14px;color:var(--muted)}
-.spi-dots{display:flex}.spi-dots button{width:24px;height:32px;padding:0;border:0;background:none;display:grid;place-items:center;cursor:pointer}
+.spi-nav>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.spi-dots.many button{width:17px}.spi-dots{display:flex}.spi-dots button{width:24px;height:32px;padding:0;border:0;background:none;display:grid;place-items:center;cursor:pointer}
 .spi-dots button::before{content:"";width:8px;height:8px;border-radius:4px;background:var(--muted);opacity:.38;transition:width .25s,opacity .25s,background .25s}
 .spi-dots button.on::before{width:20px;opacity:1;background:var(--primary)}
 .spi-dt{margin:0;justify-self:end;font-size:14px;white-space:nowrap;color:var(--ink)}
@@ -1169,7 +1170,7 @@ html[data-intro="short"] #intro{animation:inFade .25s .15s ease-in both}
 <!-- Record editor -->
 <div class="overlay" id="spImgOverlay">
   <div class="sheet" role="dialog" aria-label="分享分帳">
-    <div class="sheet-head"><strong>分享分帳</strong><button class="link-btn" id="spImgClose" type="button">關閉</button></div>
+    <div class="sheet-head"><strong id="spImgTitle">分享分帳</strong><button class="link-btn" id="spImgClose" type="button">關閉</button></div>
     <div class="spi-view" id="spImgView" tabindex="0" aria-label="左右滑動切換款式"></div>
     <div class="spi-nav"><span id="spImgName"></span><div class="spi-dots" id="spImgDots" role="group" aria-label="圖片款式"></div><label class="check spi-dt"><input type="checkbox" id="spImgDetail"> 顯示明細</label></div>
     <div class="spi-opt"><div class="seg" id="spImgLang"><button type="button" data-l="zh">中文</button><button type="button" data-l="en">English</button></div><button class="link-btn" id="spImgText" type="button">複製文字版</button></div>
@@ -3116,14 +3117,59 @@ function spWhyHtml(sp, c, s){
   const bill = r => { const net = r.paid - r.owe, L = net < 0 ? r.out : r.in, via = r.out.filter(x => x.via), items = all.filter(q => U(q) === r.p).flatMap(q => s.idx.filter(i => c.per[i].share[q] > 0).map(i => row(esc((q === r.p ? '' : N(q) + '：') + (sp.data.expenses[i].desc || `支出 ${i + 1}`)), M(c.per[i].share[q]))));
     return `<section><dl>${items.join('') || row('沒有份任何支出', M(0))}${row('應夾', M(r.owe), 't')}${row('減：已付', r.paid ? `− ${M(r.paid)}` : M(0))}${row(net < 0 ? '還要付' : net > 0 ? '付多了，可收回' : '剛好，不用找數', M(Math.abs(net)), 'g')}</dl>
       ${L.map(x => `<div class="sp-wt"><u>${net < 0 ? '付給' : '收'}</u>${av(x.q, net < 0 ? 'get' : 'pay')}<span>${esc(N(x.q))}</span><b>${M(x.v)}</b></div>`).join('')}
-      ${via.map(x => `<p>${esc(N(r.p))} 沒有份 ${esc(N(x.q))} 付的支出，但 ${esc(N(x.q))} 仍有錢未收齊，直接轉給 ${esc(N(x.q))} 可以少轉幾次。要付的總數不變。</p>`).join('')}</section>`; };
+      ${via.map(x => `<p>${esc(N(r.p))} 沒有份 ${esc(N(x.q))} 付的支出，但 ${esc(N(x.q))} 仍有錢未收齊，直接轉給 ${esc(N(x.q))} 可以少轉幾次。要付的總數不變。</p>`).join('')}<button type="button" class="link-btn sp-ws" data-spws="${s.g}" data-who="${esc(r.p)}">分享這張帳單</button></section>`; };
   const who = r => { const net = r.paid - r.owe, on = !!open[r.p]; return `<div class="sp-who${on ? ' on' : ''}"><button type="button" data-spwho="${esc(r.p)}" data-g="${esc(sp.id)}|${s.g}" aria-expanded="${on}">${av(r.p, kd(r))}<span>${esc(spUnitName(r.p, s, N))}<small>${r.paid ? `已付 ${M(r.paid)}` : '未付過錢'}</small></span>${net ? `<b>${net > 0 ? '收回' : '補'} ${M(Math.abs(net))}</b>` : ''}<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="sp-bl"><div>${bill(r)}</div></div></div>`; };
   const heads = all.filter(q => s.owe[q]), eq = heads.every(q => Math.abs(s.owe[q] - s.owe[heads[0]]) <= s.idx.length), get = w.rows.filter(r => r.paid > r.owe), pay = w.rows.filter(r => r.paid < r.owe), even = w.rows.filter(r => r.paid === r.owe);
   const steps = [eq ? [`每人應夾${all.some(q => s.owe[q] && s.owe[q] !== s.owe[heads[0]]) ? '約' : ''} ${M(s.owe[heads[0]])}`, `<p>合計 ${M(s.total)}，${heads.length} 人平分</p>`] : ['計出每人應夾多少', `<p>合計 ${M(s.total)}，只計各自有份的支出，所以每人不同</p>`],
     ['有人付多了，要收回', get.map(who).join('')], ['有人付少了，要補回', pay.map(who).join('')], ...(even.length ? [['剛好，不用找數', even.map(who).join('')]] : []),
     [`付少的轉給付多的，${s.tx.length} 筆找清`, s.tx.map(x => `<div class="sp-wt">${av(x.from, 'pay')}<span>${esc(N(x.from))}</span><u>→</u>${av(x.to, 'get')}<span>${esc(N(x.to))}</span><b>${M(x.amt)}</b></div>`).join('') + `<p>${s.tx.length < w.direct ? `如果逐筆支出分開找，要轉 ${w.direct} 筆。每人付出的總數一樣。` : ''}${s.rounded ? '轉帳取整數，尾數由收款人承擔。' : ''}</p>`]];
   return `<details class="anim raw sp-why" data-spwhy="${s.g}"${(S.spWhy || {})[s.g] ? ' open' : ''}><summary>為何這樣轉？ ${FOLD_BTN}</summary><div>
-    <p class="muted small" style="margin:4px 0 14px">按名字可以看那個人的帳單</p>${steps.map(([h, b], i) => `<div class="sp-step"><i>${i + 1}</i><div><h5>${h}</h5>${b}</div></div>`).join('')}</div></details>`;
+    <p class="muted small" style="margin:4px 0 14px">按名字可以看那個人的帳單</p>${steps.map(([h, b], i) => `<div class="sp-step"><i>${i + 1}</i><div><h5>${h}</h5>${b}</div></div>`).join('')}<button type="button" class="ghost sp-wsa" data-spws="${s.g}">分享解說圖片</button></div></details>`;
+}
+/* 解說圖片及文字版：who＝null 為四步總覽，否則為該人的帳單 */
+const SPW_T = {
+  zh:{ why:'為何這樣轉？', bill:x => `${x} 的帳單`, eq:(v, ab) => `每人應夾${ab ? '約' : ''} ${v}`, eqs:(v, n) => `合計 ${v}，${n} 人平分`, ne:'計出每人應夾多少', nes:v => `合計 ${v}，只計各自有份的支出`, get:'有人付多了，要收回', pay:'有人付少了，要補回', even:'剛好，不用找數', tx:n => `付少的轉給付多的，${n} 筆找清`, paid:v => `已付 ${v}`, no:'未付過錢', back:v => `收回 ${v}`, due:v => `補 ${v}`, share:'應夾', less:'減：已付', left:'還要付', over:'付多了，可收回', to:'付給', from:'收', sep:'：', save:n => `如果逐筆支出分開找，要轉 ${n} 筆`, round:'轉帳取整數，尾數由收款人承擔', none:'沒有份任何支出', via:(a, b) => [`${a} 沒有份 ${b} 付的支出，但 ${b} 仍有錢未收齊，`, `直接轉給 ${b} 可以少轉幾次，要付的總數不變。`] },
+  en:{ why:'How we settle', bill:x => `${x}'s bill`, eq:(v, ab) => `Each share is ${ab ? 'about ' : ''}${v}`, eqs:(v, n) => `Total ${v}, split by ${n}`, ne:'Work out each share', nes:v => `Total ${v}, counting only what each person joined`, get:'Paid too much, gets back', pay:'Paid too little, owes', even:'All square', tx:n => `${n} transfer${n > 1 ? 's' : ''} to settle`, paid:v => `Paid ${v}`, no:'Paid nothing', back:v => `Gets ${v}`, due:v => `Owes ${v}`, share:'Share', less:'Less paid', left:'Still owes', over:'Overpaid, gets back', to:'Pay', from:'From', sep:': ', save:n => `Settling each expense separately would take ${n} transfers`, round:'Transfers are rounded; the receiver absorbs the difference', none:'No expenses joined', via:(a, b) => [`${a} did not join anything ${b} paid for, but ${b} is still owed.`, `Paying ${b} directly saves transfers. The total is the same.`] } };
+function spWhyData(sp, c, s, who, lang){ // 圖片與文字版共用的內容
+  const T = SPW_T[lang] || SPW_T.zh, en = lang === 'en', N = q => q === ME ? spMeName() : q, M = v => spMoney(v, c.unit, sp.currency).replace(/^(\D+) (?=[\d-])/, '$1'), w = spWhy(sp, c, s), all = sp.data.people, U = q => c.pair[q] || q;
+  const [, mm, dd] = sp.date.split('-'), named = sp.name.trim() && !/^分帳 \d\d\/\d\d$/.test(sp.name) ? sp.name.trim() : '', nm = i => String(sp.data.expenses[i].desc || '').trim() || SPI_T[en ? 'en' : 'zh'].item(i + 1);
+  const sub = [`${dd}/${mm}`, named, c.split ? s.idx.map(nm).join('、') : ''].filter(Boolean).join('  ·  '), kd = r => Math.sign(r.paid - r.owe), one = r => ({ p:r.p, k:kd(r), n:spUnitName(r.p, s, N, en), sub:r.paid ? T.paid(M(r.paid)) : T.no, v:kd(r) > 0 ? T.back(M(r.paid - r.owe)) : kd(r) < 0 ? T.due(M(r.owe - r.paid)) : '' });
+  const rnd = s.rounded ? T.round : '';
+  if (who != null){ const r = w.rows.find(x => x.p === who), k = kd(r);
+    return { T, N, M, title:T.bill(spUnitName(r.p, s, N, en)), sub, items:all.filter(q => U(q) === r.p).flatMap(q => s.idx.filter(i => c.per[i].share[q] > 0).map(i => [(q === r.p ? '' : N(q) + T.sep) + nm(i), M(c.per[i].share[q])])), share:M(r.owe), paid:r.paid ? `− ${M(r.paid)}` : M(0), net:[k < 0 ? T.left : k > 0 ? T.over : T.even, M(Math.abs(r.paid - r.owe))], k, p:r.p, L:(k < 0 ? r.out : r.in).map(x => ({ p:x.q, n:N(x.q), v:M(x.v) })), notes:[...r.out.filter(x => x.via).flatMap(x => T.via(N(r.p), N(x.q))), rnd].filter(Boolean) }; }
+  const heads = all.filter(q => s.owe[q]), eq = heads.every(q => Math.abs(s.owe[q] - s.owe[heads[0]]) <= s.idx.length), g = k => w.rows.filter(r => kd(r) === k).map(one);
+  return { T, N, M, title:T.why, sub, steps:[eq ? { h:T.eq(M(s.owe[heads[0]]), heads.some(q => s.owe[q] !== s.owe[heads[0]])), s:T.eqs(M(s.total), heads.length) } : { h:T.ne, s:T.nes(M(s.total)) }, { h:T.get, r:g(1) }, { h:T.pay, r:g(-1) }, ...(g(0).length ? [{ h:T.even, r:g(0) }] : []), { h:T.tx(s.tx.length), t:s.tx.map(x => ({ a:x.from, b:x.to, v:M(x.amt) })) }], notes:[s.tx.length < w.direct ? T.save(w.direct) : '', rnd].filter(Boolean) };
+}
+function spWhyText(sp, who, lang){
+  const c = spCalc(sp), d = spWhyData(sp, c, spiSet(c), who, lang), T = d.T, C = T.sep, o = [`*${d.title}*`, d.sub, ''];
+  if (d.steps) d.steps.forEach((x, i) => { o.push(`${i + 1}. ${x.h}`); if (x.s) o.push(x.s); (x.r || []).forEach(r => o.push(`- ${r.n}${C}${[r.sub, r.v].filter(Boolean).join(' → ')}`)); (x.t || []).forEach(r => o.push(`- ${d.N(r.a)} → ${d.N(r.b)}${C}${r.v}`)); o.push(''); });
+  else { d.items.forEach(([a, b]) => o.push(`- ${a}${C}${b}`)); o.push(`${T.share}${C}${d.share}`, `${T.less}${C}${d.paid}`, `*${d.net[0]}${C}${d.net[1]}*`, ''); d.L.forEach(x => o.push(`${d.k < 0 ? T.to : T.from} ${x.n}${C}${x.v}`)); }
+  return [...o, ...d.notes].join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+function spWhyCard(sp, c, s, who, lang){
+  const d = spWhyData(sp, c, s, who, lang), T = d.T, W = 540, X = 24, IW = W - X * 2, ink = '#16233B', mut = '#64728A', line = '#E4E9F1', PAY = '#D9642B', GET = '#2A78D6', F = (w, z) => `${w} ${z}px "SF Pro Display",system-ui,-apple-system,"Noto Sans HK","Noto Sans TC","Noto Sans CJK TC","PingFang HK",sans-serif`;
+  const draw = (g, H) => { // 執行兩次：先量度高度，再繪畫
+    const fit = (t, w) => { if (g.measureText(t).width <= w) return t; while (t && g.measureText(t + '…').width > w) t = t.slice(0, -1); return t + '…'; };
+    const tx = (t, x, y, f, col, al = 'left', w) => { g.font = f; g.fillStyle = col; g.textAlign = al; g.textBaseline = 'middle'; t = w ? fit(t, w) : t; g.fillText(t, x, y); return g.measureText(t).width; };
+    const amt = (t, x, y, wt, z, col, w) => { while (z > 10 && (g.font = F(wt, z), g.measureText(t).width > w)) z -= .5; return tx(t, x, y, F(wt, z), col, 'right'); };
+    const box = (x, y, w, h, r, f) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fillStyle = f; g.fill(); }, rule = (x, y, w, h = 1, col = line) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
+    const card = (y, h) => { g.save(); g.shadowColor = 'rgba(40,60,100,.10)'; g.shadowBlur = 28; g.shadowOffsetY = 6; box(X, y, IW, h, 24, '#fff'); g.restore(); };
+    const av = (q, x, y, r, k) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = k > 0 ? GET : k < 0 ? PAY : '#5C6B7A'; g.fill(); tx([...d.N(q)][0].toUpperCase(), x, y + 1, F(700, r * .95), '#fff', 'center'); };
+    g.fillStyle = '#F1F4FA'; g.fillRect(0, 0, W, H);
+    const hd = g.createLinearGradient(0, 0, W, 116); hd.addColorStop(0, '#142249'); hd.addColorStop(1, '#0F5A7A'); box(0, 0, W, 116, [0, 0, 30, 30], hd);
+    let x0 = X + 6; if (d.p){ av(d.p, x0 + 24, 58, 24, d.k); x0 += 62; } tx(d.title, x0, 45, F(700, 27), '#fff', 'left', W - x0 - X); tx(d.sub, x0, 80, F(500, 15), 'rgba(255,255,255,.86)', 'left', W - x0 - X);
+    let y = 136; const L = X + 20, Rr = W - X - 20;
+    if (d.steps) d.steps.forEach((st, i) => { const n = st.r ? st.r.length * 58 : st.t ? st.t.length * 50 : 0, h = n ? 56 + n + 6 : 84; card(y, h);
+      g.beginPath(); g.arc(L + 13, y + 31, 14, 0, 7); g.fillStyle = '#142249'; g.fill(); tx(String(i + 1), L + 13, y + 32, F(700, 15), '#fff', 'center'); tx(st.h, L + 40, y + 31, F(700, 19), ink, 'left', Rr - L - 40); if (st.s) tx(st.s, L + 40, y + 58, F(400, 14.5), mut, 'left', Rr - L - 40);
+      (st.r || []).forEach((r, k) => { const cy = y + 56 + k * 58 + 29; rule(L, cy - 29, Rr - L); av(r.p, L + 15, cy, 15, r.k); const vw = r.v ? amt(r.v, Rr, cy, 700, 18, ink, 210) : 0; tx(r.n, L + 42, cy - 9, F(600, 17), ink, 'left', Rr - vw - L - 56); tx(r.sub, L + 42, cy + 13, F(400, 13.5), mut, 'left', Rr - vw - L - 56); });
+      (st.t || []).forEach((r, k) => { const cy = y + 56 + k * 50 + 25; rule(L, cy - 25, Rr - L); av(r.a, L + 15, cy, 15, -1); const vw = amt(r.v, Rr, cy, 700, 18, ink, 150), sp1 = Rr - vw - 14 - (L + 40), nw = (sp1 - 66) / 2; const a = tx(d.N(r.a), L + 40, cy, F(600, 17), ink, 'left', nw), x1 = L + 40 + a + 10; tx('→', x1, cy, F(500, 17), mut); av(r.b, x1 + 40, cy, 15, 1); tx(d.N(r.b), x1 + 64, cy, F(600, 17), ink, 'left', nw); });
+      y += h + 14; });
+    else { const it = d.items.length ? d.items : [[T.none, d.M(0)]], h = 12 + it.length * 38 + 10 + 76 + 62; card(y, h); let yy = y + 12;
+      it.forEach(([a, b]) => { tx(a, L, yy + 19, F(400, 16.5), mut, 'left', 300); amt(b, Rr, yy + 19, 500, 16.5, ink, 140); yy += 38; }); yy += 5; rule(L, yy, Rr - L); yy += 5;
+      [[T.share, d.share], [T.less, d.paid]].forEach(([a, b]) => { tx(a, L, yy + 19, F(500, 16.5), mut); amt(b, Rr, yy + 19, 500, 16.5, ink, 200); yy += 38; }); rule(L, yy, Rr - L, 2, ink); tx(d.net[0], L, yy + 32, F(700, 20), ink); amt(d.net[1], Rr, yy + 32, 700, 28, d.k < 0 ? PAY : d.k > 0 ? GET : mut, 240); y += h + 14;
+      if (d.L.length){ const h2 = d.L.length * 58 + 8; card(y, h2); d.L.forEach((r, k) => { const cy = y + 4 + k * 58 + 29; if (k) rule(L, cy - 29, Rr - L); const a = tx(d.k < 0 ? T.to : T.from, L, cy, F(500, 16.5), mut), x1 = L + a + 26; av(r.p, x1, cy, 16, d.k < 0 ? 1 : -1); tx(r.n, x1 + 26, cy, F(700, 18), ink, 'left', 220); amt(r.v, Rr, cy, 700, 20, ink, 150); }); y += h2 + 14; } }
+    d.notes.forEach(t => { let z = 13.5; while (z > 10 && (g.font = F(400, z), g.measureText(t).width > IW)) z -= .5; tx(t, W / 2, y + 10, F(400, z), mut, 'center', IW); y += 22; }); return y + 14; };
+  const cv = document.createElement('canvas'), g = cv.getContext('2d'); cv.width = W; cv.height = 8; const H = Math.ceil(draw(g, 1000)); cv.width = W * 2; cv.height = H * 2; g.scale(2, 2); draw(g, H); return cv;
 }
 // 改變分套：轉帳安排隨之不同，已清數標記一律重設，避免金額剛好相同而誤標
 function spRegroup(gs){
@@ -3589,28 +3635,33 @@ function spStyle(id, sp, c, lang, detail = true){
 }
 let spiBlob = null, spiText = '', spiName = '';
 let spiCopied = null, spiRun = 0, spiSty = 'A', spiBlobs = {}, spiUrls = [];
-const spiIdx = () => Math.max(0, SPI_STY.findIndex(x => x[0] === spiSty));
-const spiMake = id => { const sp = S.spShare, c = spCalc(sp), lang = lsGet('splitImgLang', 'zh'), dt = lsGet('splitImgDetail', true), cv = id === 'classic' ? spCard(sp, c, lang, dt) : spStyle(id, sp, c, lang, dt); return new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('blob')), 'image/png')); };
-function spImgMark(){ const i = spiIdx(); $$('#spImgDots button').forEach((b, k) => { b.classList.toggle('on', k === i); b.setAttribute('aria-pressed', k === i); }); $('#spImgName').textContent = SPI_STY[i][1];
+// 分享內容：平時為各款式；分享解說時（S.spiWhy＝套號）為「四步總覽」＋每人帳單，共用同一預覽、滑動及複製
+const spiSet = c => c.sets.find(s => String(s.g) === S.spiWhy);
+let spiL = SPI_STY;
+const spiIdx = () => Math.max(0, spiL.findIndex(x => x[0] === spiSty));
+const spiMake = id => { const sp = S.spShare, c = spCalc(sp), lang = lsGet('splitImgLang', 'zh'), dt = lsGet('splitImgDetail', true), cv = S.spiWhy ? spWhyCard(sp, c, spiSet(c), id === 'all' ? null : spiL.find(x => x[0] === id)[2], lang) : id === 'classic' ? spCard(sp, c, lang, dt) : spStyle(id, sp, c, lang, dt); return new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('blob')), 'image/png')); };
+function spImgMark(){ const i = spiIdx(); $$('#spImgDots button').forEach((b, k) => { b.classList.toggle('on', k === i); b.setAttribute('aria-pressed', k === i); }); $('#spImgName').textContent = spiL[i][1];
   $('#spImgCopy').textContent = spiCopied && spiCopied === spiBlob ? '✓ 已複製' : '複製圖片'; } // 剪貼簿是否就是畫面上這張
 // 先畫目前款式（供即時複製），其餘款式逐張在背景畫好，滑動時已可預覽
 function spImgDraw(){
-  const run = ++spiRun, lang = lsGet('splitImgLang', 'zh'), v = $('#spImgView'), sp = S.spShare; spiSty = lsGet('splitImgStyle', 'A'); spiSty = SPI_STY[spiIdx()][0];
-  spiText = spText(sp, spCalc(sp)); spiName = `split-${sp.date}.png`; $$('#spImgLang button').forEach(b => b.classList.toggle('active', b.dataset.l === lang)); $('#spImgDetail').checked = lsGet('splitImgDetail', true);
-  if (!v.children.length){ v.innerHTML = SPI_STY.map(([k, n]) => `<div class="spi-slide" data-sty="${k}"><img alt="分帳圖片預覽：${n}"></div>`).join(''); $('#spImgDots').innerHTML = SPI_STY.map(([k, n]) => `<button type="button" data-sty="${k}" aria-label="${n}"></button>`).join(''); }
+  const run = ++spiRun, lang = lsGet('splitImgLang', 'zh'), v = $('#spImgView'), sp = S.spShare; c = spCalc(sp), why = S.spiWhy ? spWhy(sp, c, spiSet(c)) : null;
+  spiL = why ? [['all', '四步總覽'], ...why.rows.map((r, i) => ['w' + i, `${r.p === ME ? spMeName() : r.p} 的帳單`, r.p])] : SPI_STY; if (!why) spiSty = lsGet('splitImgStyle', 'A'); spiSty = spiL[spiIdx()][0];
+  $('#spImgTitle').textContent = why ? '分享解說' : '分享分帳'; $('#spImgDetail').parentElement.style.visibility = why ? 'hidden' : '';
+  spiText = why ? '' : spText(sp, c); spiName = `split-${sp.date}.png`; $$('#spImgLang button').forEach(b => b.classList.toggle('active', b.dataset.l === lang)); $('#spImgDetail').checked = lsGet('splitImgDetail', true);
+  const key = spiL.map(x => x[0] + x[1]).join('|'); if (v.dataset.k !== key){ v.dataset.k = key; $('#spImgDots').classList.toggle('many', spiL.length > 6); v.innerHTML = spiL.map(([k, n]) => `<div class="spi-slide" data-sty="${k}"><img alt="分帳圖片預覽：${esc(n)}"></div>`).join(''); $('#spImgDots').innerHTML = spiL.map(([k, n]) => `<button type="button" data-sty="${k}" aria-label="${esc(n)}"></button>`).join(''); }
   spiUrls.forEach(u => URL.revokeObjectURL(u)); spiUrls = []; spiBlobs = {};
   const put = async id => { const b = await (spiBlobs[id] ||= spiMake(id)); if (run !== spiRun) return; const u = URL.createObjectURL(b); spiUrls.push(u); $(`.spi-slide[data-sty="${id}"] img`).src = u; };
   spiBlob = spiBlobs[spiSty] = spiMake(spiSty); spImgMark();
-  (async () => { await put(spiSty); for (const [k] of SPI_STY){ if (run !== spiRun) return; if (k === spiSty && $(`.spi-slide[data-sty="${k}"] img`).src) continue; await new Promise(r => setTimeout(r, 30)); await put(k); } })().catch(() => {});
+  (async () => { await put(spiSty); for (const [k] of spiL){ if (run !== spiRun) return; if (k === spiSty && $(`.spi-slide[data-sty="${k}"] img`).src) continue; await new Promise(r => setTimeout(r, 30)); await put(k); } })().catch(() => {});
 }
 const spImgGo = (i, smooth) => $('#spImgView').scrollTo({ left:i * $('#spImgView').clientWidth, behavior:smooth ? 'smooth' : 'instant' });
 // 滑動停定後更換款式；不自動複製，由用家按「複製圖片」（只在打開時複製一次）
 let spiScT;
 $('#spImgView').addEventListener('scroll', () => { clearTimeout(spiScT); spiScT = setTimeout(() => {
-  const v = $('#spImgView'), i = Math.round(v.scrollLeft / (v.clientWidth || 1)), id = SPI_STY[i]?.[0]; if (!id || id === spiSty || !$('#spImgOverlay').classList.contains('show')) return;
-  spiSty = id; lsSet('splitImgStyle', id); spiBlob = (spiBlobs[id] ||= spiMake(id)); spImgMark(); }, 140); }, { passive:true });
-$('#spImgDots').addEventListener('click', e => { const b = e.target.closest('[data-sty]'); if (b) spImgGo(SPI_STY.findIndex(x => x[0] === b.dataset.sty), true); });
-$('#spImgView').addEventListener('keydown', e => { const d = { ArrowLeft:-1, ArrowRight:1 }[e.key]; if (d){ e.preventDefault(); spImgGo(Math.min(SPI_STY.length - 1, Math.max(0, spiIdx() + d)), true); } });
+  const v = $('#spImgView'), i = Math.round(v.scrollLeft / (v.clientWidth || 1)), id = spiL[i]?.[0]; if (!id || id === spiSty || !$('#spImgOverlay').classList.contains('show')) return;
+  spiSty = id; if (!S.spiWhy) lsSet('splitImgStyle', id); spiBlob = (spiBlobs[id] ||= spiMake(id)); spImgMark(); }, 140); }, { passive:true });
+$('#spImgDots').addEventListener('click', e => { const b = e.target.closest('[data-sty]'); if (b) spImgGo(spiL.findIndex(x => x[0] === b.dataset.sty), true); });
+$('#spImgView').addEventListener('keydown', e => { const d = { ArrowLeft:-1, ArrowRight:1 }[e.key]; if (d){ e.preventDefault(); spImgGo(Math.min(spiL.length - 1, Math.max(0, spiIdx() + d)), true); } });
 // ClipboardItem 接受 Promise，令複製仍屬於按鍵動作的一部分
 async function spImgCopy(){ const b = spiBlob; try { await navigator.clipboard.write([new ClipboardItem({ 'image/png':b })]); spiCopied = b; spImgMark(); return true; } catch(e){ return false; } }
 async function spImgShare(){
@@ -3621,15 +3672,16 @@ async function spImgShare(){
 $('#spImgClose').addEventListener('click', () => $('#spImgOverlay').classList.remove('show'));
 $('#spImgCopy').addEventListener('click', async () => toast(await spImgCopy() ? '已複製圖片，可在對話中貼上' : '此瀏覽器不能複製圖片，請按「傳送」'));
 $('#spImgShare').addEventListener('click', spImgShare);
-$('#spImgText').addEventListener('click', async () => toast(await copyText(spiText) ? '已複製文字，可貼到 WhatsApp' : '未能複製，請再試'));
+$('#spImgText').addEventListener('click', async () => toast(await copyText(S.spiWhy ? spWhyText(S.spShare, spiL[spiIdx()][2], lsGet('splitImgLang', 'zh')) : spiText) ? '已複製文字，可貼到 WhatsApp' : '未能複製，請再試'));
 $('#spImgLang').addEventListener('click', e => { const b = e.target.closest('[data-l]'); if (b){ lsSet('splitImgLang', b.dataset.l); spImgDraw(); } });
 $('#spImgDetail').addEventListener('change', e => { lsSet('splitImgDetail', e.target.checked); spImgDraw(); });
 // 分享：不儲存，以編輯中的內容產生；一按即複製圖片並顯示預覽
-async function spCopy(){
+async function spCopy(why = '', who = null){
   const sp = S.spEdit, n = sp.data.expenses.length, { c, err } = spCheck(sp);
   if (sp.data.expenses.length !== n) spRenderEd();
   if (err) return toast(err);
-  S.spShare = spClone(sp); spImgDraw(); $('#spImgOverlay').classList.add('show'); spImgGo(spiIdx());
+  S.spShare = spClone(sp); S.spiWhy = why; if (why){ const s = spiSet(c), w = s && spWhy(sp, c, s); if (!w) return; spiSty = who == null ? 'all' : 'w' + w.rows.findIndex(r => r.p === who); }
+  spImgDraw(); $('#spImgOverlay').classList.add('show'); spImgGo(spiIdx());
   if (await spImgCopy()) toast('已複製圖片，可在對話中貼上');
 }
 async function spSave(confirmIt){
@@ -3736,6 +3788,7 @@ spBody.addEventListener('click', async e => {
   if (b.id === 'spSave') return spSave(false);
   if (b.id === 'spSettle') return spSave(true);
   if (b.id === 'spCopy') return spCopy();
+  if (b.dataset.spws) return spCopy(b.dataset.spws, b.dataset.who ?? null);
   if (b.id === 'spDel'){
     if (!await ask(`刪除「${sp.name || '此分帳'}」？`, { sub:'連同記帳簿內你應夾的紀錄一併刪除。', yes:'刪除', danger:true })) return;
     const pend = spPend(); pend[sp.id] = { del:true }; lsSet('splitsPending', pend);
