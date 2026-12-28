@@ -523,7 +523,9 @@ a{color:inherit}
 .sp-w dt{color:var(--muted)}.sp-w dd{margin:0;font-variant-numeric:tabular-nums}
 .sp-wi{margin:4px 0 10px;line-height:1.5}
 .sp-via{margin:8px 0 0;padding:8px 10px;border-radius:10px;background:var(--surface-2);font-size:13px;line-height:1.5}
-.spi-view{max-height:56vh;overflow:auto;border-radius:16px;background:var(--surface-2);margin:8px 0 12px;-webkit-overflow-scrolling:touch}
+.spi-bg{display:flex;gap:10px}.spi-bg button{width:34px;height:34px;border-radius:50%;border:0;padding:0;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
+.spi-bg button.on{outline:2.5px solid var(--primary);outline-offset:2.5px}.spi-dt{margin:0;font-size:14px;white-space:nowrap}
+.spi-view{max-height:48vh;overflow:auto;border-radius:16px;background:var(--surface-2);margin:8px 0 12px;-webkit-overflow-scrolling:touch}
 .spi-view img{display:block;width:100%;height:auto}
 .spi-opt{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
 .spi-opt .seg{flex:0 0 auto}.spi-opt .seg button{padding:7px 14px}
@@ -1149,6 +1151,7 @@ html[data-intro="short"] #intro{animation:inFade .25s .15s ease-in both}
   <div class="sheet" role="dialog" aria-label="分享分帳">
     <div class="sheet-head"><strong>分享分帳</strong><button class="link-btn" id="spImgClose" type="button">關閉</button></div>
     <div class="spi-view"><img id="spImg" alt="分帳圖片預覽"></div>
+    <div class="spi-opt"><div class="spi-bg" id="spImgBg" role="group" aria-label="背景"></div><label class="check spi-dt"><input type="checkbox" id="spImgDetail"> 顯示明細</label></div>
     <div class="spi-opt"><div class="seg" id="spImgLang"><button type="button" data-l="zh">中文</button><button type="button" data-l="en">English</button></div><button class="link-btn" id="spImgText" type="button">複製文字版</button></div>
     <div class="row-btns"><button class="ghost" id="spImgCopy" type="button">複製圖片</button><button class="primary" id="spImgShare" type="button">傳送到對話</button></div>
   </div>
@@ -3194,7 +3197,7 @@ const SPI_T = {
   zh:{ total:'合計', ppl:n => `${n} 人`, by:x => `${x} 付款`, payTo:x => `付給 ${x}`, get:'共收', exp:'支出', all:'全部人', name:'', paid:'已付', share:'應夾', net:'找數', recv:'收回', pay:'付', none:'不用轉帳', round:'轉帳已四捨五入至整數', title:'分帳', via:x => `由 ${x} 找數`, item:i => `支出 ${i}` },
   en:{ total:'Total', ppl:n => `${n} people`, by:x => `Paid by ${x}`, payTo:x => `Pay ${x}`, get:'Total', exp:'Expenses', all:'Everyone', name:'', paid:'Paid', share:'Share', net:'Balance', recv:'Gets', pay:'Owes', none:'No transfers needed', round:'Transfers rounded to whole dollars', title:'Split', via:x => `via ${x}`, item:i => `Item ${i}` } };
 const SPI_AV = ['#4F6BFF','#1E9FB0','#8A5CFF','#D9642B','#2F9461','#C93A6E','#A87708','#5C6B7A'];
-function spCard(sp, c, lang){
+function spCard(sp, c, lang, detail = true){
   const T = SPI_T[lang] || SPI_T.zh, W = 540, X = 24, IW = W - X * 2, P = sp.data.people, E = sp.data.expenses, N = q => q === ME ? spMeName() : q, M = v => spMoney(v, c.unit, sp.currency).replace(/^HK\$ /, 'HK$').replace(/^(\D+) (?=[\d-])/, '$1');
   const F = (w, s) => `${w} ${s}px system-ui,-apple-system,"Noto Sans HK","Noto Sans TC","Noto Sans CJK TC","PingFang HK",sans-serif`;
   const [, mm, dd] = sp.date.split('-'), d = `${dd}/${mm}`, ink = '#1B2733', mut = '#6B7A89', line = '#E6EBF1';
@@ -3242,21 +3245,65 @@ function spCard(sp, c, lang){
         tx(`${T.by(N(e.payer))}  ·  ${who.length === P.length ? T.all : who.map(N).join(lang === 'en' ? ', ' : '、')}`, X + 20, cy + 41, F(400, 13), mut, 'left', IW - 56 - aw); });
       y += h + 18; }
     // 各人明細
-    const col = [252, 354, W - X - 20], rh = 38, h = 40 + P.length * rh + 8; card(y, h);
+    if (detail){ const col = [252, 354, W - X - 20], rh = 38, h = 40 + P.length * rh + 8; card(y, h);
     [[T.paid, col[0]], [T.share, col[1]], [T.net, col[2]]].forEach(([s, x]) => tx(s, x, y + 22, F(500, 13), mut, 'right'));
     P.forEach((q, k) => { const cy = y + 40 + k * rh + rh / 2, v = c.settle[q]; rule(cy - rh / 2); tx(N(q), X + 20, cy, F(600, 15), ink, 'left', 112);
       amt(M(c.paid[q]), col[0], cy, 400, 14, ink, 90); amt(M(c.owe[q]), col[1], cy, 400, 14, ink, 92);
       if (c.pair[q]) amt(T.via(N(c.pair[q])), col[2], cy, 400, 13, mut, 130); else amt(v ? `${v > 0 ? T.recv : T.pay} ${M(Math.abs(v))}` : '—', col[2], cy, 600, 14, v > 0 ? '#23834F' : v < 0 ? '#C2491D' : mut, 130); });
-    y += h + 14;
+    y += h + 14; }
     if (c.rounded){ tx(T.round, W / 2, y + 8, F(400, 12.5), mut, 'center'); y += 24; }
     return y + 10;
   };
   const cv = document.createElement('canvas'), g = cv.getContext('2d'); cv.width = W; cv.height = 8;
   const H = Math.ceil(draw(g, 8)); cv.width = W * 2; cv.height = H * 2; g.scale(2, 2); draw(g, H); return cv;
 }
+/* 液態玻璃款：整張光暈底＋半透明玻璃卡，金額放在膠囊。底色見 SPI_BG（blob：[x, y（高度比例）, 半徑, 顏色]） */
+const SPI_BG = {
+  sea:{ n:'海藍', base:['#0A4C9E','#0B7DC0','#0FA596'], blob:[[70,.06,300,'rgba(90,200,255,.62)'],[510,.24,300,'rgba(40,220,205,.5)'],[30,.6,330,'rgba(20,70,190,.6)'],[520,.86,330,'rgba(120,245,205,.42)']] },
+  night:{ n:'夜空', base:['#0A0F24','#142249','#0B2F45'], blob:[[90,.05,300,'rgba(50,110,255,.5)'],[500,.3,300,'rgba(30,200,215,.32)'],[40,.68,330,'rgba(60,90,220,.38)'],[520,.95,300,'rgba(20,180,170,.34)']], g:[.2,.08], sh:0 },
+  sunset:{ n:'日落', base:['#D9572F','#C93A55','#7E2C5A'], blob:[[80,.04,300,'rgba(255,190,90,.6)'],[510,.28,290,'rgba(255,110,110,.5)'],[30,.62,330,'rgba(255,140,80,.36)'],[520,.92,320,'rgba(210,70,130,.5)']] },
+  dawn:{ n:'晨霧', base:['#DCE9FA','#F3EEF7','#DDF3EE'], blob:[[70,.05,300,'rgba(130,190,255,.75)'],[510,.25,290,'rgba(255,195,170,.6)'],[30,.62,320,'rgba(170,215,255,.6)'],[520,.92,320,'rgba(150,230,205,.65)']], light:1 },
+  classic:{ n:'原款', base:['#4059E8','#1FA3B5','#F1F4FA'] } };
+function spGlass(sp, c, lang, bg, detail = true){
+  const T = SPI_T[lang] || SPI_T.zh, B = SPI_BG[bg], W = 540, X = 24, IW = W - X * 2, P = sp.data.people, E = sp.data.expenses, en = lang === 'en', N = q => q === ME ? spMeName() : q;
+  const M = v => spMoney(v, c.unit, sp.currency).replace(/^HK\$ /, 'HK$').replace(/^(\D+) (?=[\d-])/, '$1'), F = (w, s) => `${w} ${s}px "SF Pro Display",system-ui,-apple-system,"Noto Sans HK","Noto Sans TC","Noto Sans CJK TC","PingFang HK",sans-serif`;
+  const L0 = B.light, ink = L0 ? '#16233B' : '#fff', sub = L0 ? '#51617C' : 'rgba(255,255,255,.86)', ln = L0 ? 'rgba(30,50,90,.12)' : 'rgba(255,255,255,.24)', pill = L0 ? '#1F62DB' : 'rgba(255,255,255,.95)', pInk = L0 ? '#fff' : B.base[0], pos = L0 ? '#16763F' : '#CFFFDD', neg = L0 ? '#B5410F' : '#FFE7C4', [g1, g2] = L0 ? [.78, .5] : B.g || [.3, .14];
+  const [, mm, dd] = sp.date.split('-'), d = `${dd}/${mm}`, title = /^分帳 \d\d\/\d\d$/.test(sp.name) || !sp.name.trim() ? T.title : sp.name.trim(), nm = i => String(E[i].desc || '').trim() || T.item(i + 1);
+  const who = i => { const a = P.filter(q => c.per[i].share[q] > 0); return `${T.by(N(E[i].payer))}  ·  ${a.length === P.length ? T.all : a.map(N).join(en ? ', ' : '、')}`; };
+  const draw = (g, H) => { // 執行兩次：先量度高度，再繪畫
+    const fit = (s, w) => { if (g.measureText(s).width <= w) return s; while (s && g.measureText(s + '…').width > w) s = s.slice(0, -1); return s + '…'; };
+    const tx = (s, x, y, f, col, al = 'left', w) => { g.font = f; g.fillStyle = col; g.textAlign = al; g.textBaseline = 'middle'; g.fillText(w ? fit(s, w) : s, x, y); };
+    const amt = (s, x, y, wt, z, col, w, al = 'right') => { while (z > 9 && (g.font = F(wt, z), g.measureText(s).width > w)) z -= .5; tx(s, x, y, F(wt, z), col, al); };
+    const lin = (x0, y0, x1, y1, ...s) => { const q = g.createLinearGradient(x0, y0, x1, y1); s.forEach((v, i) => q.addColorStop(i / (s.length - 1), v)); return q; }, rule = y => { g.fillStyle = ln; g.fillRect(X + 22, y, IW - 44, 1); };
+    const box = (x, y, w, h, r, f) => { g.beginPath(); g.roundRect(x, y, w, h, r); g.fillStyle = f; g.fill(); };
+    const glass = (y, h, deep) => { g.save(); g.shadowColor = L0 ? 'rgba(60,80,130,.16)' : 'rgba(0,10,40,.24)'; g.shadowBlur = 34; g.shadowOffsetY = 14; box(X, y, IW, h, 28, L0 ? 'rgba(255,255,255,.35)' : 'rgba(255,255,255,.06)'); g.restore();
+      if (deep && !L0) box(X, y, IW, h, 28, 'rgba(0,15,45,.3)'); // 小字區加深，提高對比
+      box(X, y, IW, h, 28, lin(X, y, X + IW, y + h, `rgba(255,255,255,${deep && !L0 ? g1 * .55 : g1})`, `rgba(255,255,255,${deep && !L0 ? g2 * .6 : g2})`)); g.beginPath(); g.roundRect(X + .75, y + .75, IW - 1.5, h - 1.5, 28); g.lineWidth = 1.5; g.strokeStyle = lin(X, y, X + IW, y + h, 'rgba(255,255,255,.95)', 'rgba(255,255,255,.2)', 'rgba(255,255,255,.6)'); g.stroke(); };
+    g.fillStyle = lin(0, 0, W, H, ...B.base); g.fillRect(0, 0, W, H);
+    B.blob.forEach(([x, yr, r, col]) => { const y = yr * H, q = g.createRadialGradient(x, y, 0, x, y, r); q.addColorStop(0, col); q.addColorStop(1, col.replace(/[\d.]+\)$/, '0)')); g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2); });
+    const fx = sp.currency !== 'HKD' && sp.fxRate > 0;
+    tx(title, W / 2, 52, F(700, 30), ink, 'center', IW); tx(`${d}  ·  ${T.ppl(P.length)}`, W / 2, 86, F(500, 15), sub, 'center'); amt(M(c.total), W / 2, 136, 700, 56, ink, IW, 'center');
+    if (fx) tx(`≈ HK$${Math.round(c.total / c.unit * sp.fxRate).toLocaleString('en-US')}`, W / 2, 178, F(500, 15), sub, 'center');
+    let y = fx ? 206 : 188;
+    c.sets.forEach(s => {
+      if (c.split){ tx(s.idx.map(nm).join('、'), X + 6, y + 12, F(700, 17), ink, 'left', IW - 130); tx(M(s.total), W - X - 6, y + 12, F(600, 15), sub, 'right'); y += 32; }
+      if (!s.tx.length){ glass(y, 60); tx(T.none, W / 2, y + 30, F(500, 15), sub, 'center'); y += 76; }
+      P.filter(q => s.tx.some(x => x.to === q)).forEach(q => { const L = s.tx.filter(x => x.to === q), h = 68 + L.length * 54 + 4; glass(y, h);
+        g.beginPath(); g.arc(X + 40, y + 36, 19, 0, 7); g.fillStyle = pill; g.fill(); tx([...N(q)][0].toUpperCase(), X + 40, y + 37, F(700, 19), pInk, 'center'); tx(T.payTo(N(q)), X + 70, y + 36, F(700, 20), ink, 'left', 230);
+        if (L.length > 1) tx(`${T.get} ${M(L.reduce((a, x) => a + x.amt, 0))}`, W - X - 22, y + 36, F(500, 15), sub, 'right');
+        L.forEach((x, i) => { const cy = y + 68 + i * 54 + 26; rule(cy - 27); g.globalAlpha = x.done ? .5 : 1; tx(spUnitName(x.from, s, N, en), X + 24, cy, F(500, 18), ink, 'left', 280); const v = (x.done ? '✓ ' : '') + M(x.amt); g.font = F(700, 18); const pw = g.measureText(v).width + 28; box(W - X - 18 - pw, cy - 17, pw, 34, 17, pill); tx(v, W - X - 18 - pw / 2, cy + 1, F(700, 18), pInk, 'center'); g.globalAlpha = 1; });
+        y += h + 16; }); });
+    let h = E.length * 54 + 12; glass(y, h, true); E.forEach((e, i) => { const cy = y + 33 + i * 54; if (i) rule(cy - 27); tx(nm(i), X + 24, cy - 9, F(600, 16), ink, 'left', 300); tx(who(i), X + 24, cy + 12, F(400, 13), sub, 'left', 320); tx(M(c.per[i].T), W - X - 22, cy, F(600, 16), ink, 'right'); }); y += h + 16;
+    if (detail){ const cs = [264, 366, W - X - 22], rh = 36; h = 36 + P.length * rh + 12; glass(y, h, true); [T.paid, T.share, T.net].forEach((s, i) => tx(s, cs[i], y + 21, F(500, 12.5), sub, 'right'));
+      P.forEach((q, k) => { const cy = y + 36 + k * rh + rh / 2, v = c.settle[q]; rule(cy - rh / 2); tx(N(q), X + 24, cy, F(600, 15), ink, 'left', 116); amt(M(c.paid[q]), cs[0], cy, 400, 14, ink, 92); amt(M(c.owe[q]), cs[1], cy, 400, 14, ink, 92);
+        if (c.pair[q]) amt(T.via(N(c.pair[q])), cs[2], cy, 400, 13, sub, 122); else amt(v ? `${v > 0 ? T.recv : T.pay} ${M(Math.abs(v))}` : '—', cs[2], cy, 700, 14, v > 0 ? pos : v < 0 ? neg : sub, 122); }); y += h + 16; }
+    if (c.rounded){ tx(T.round, W / 2, y + 4, F(400, 12.5), sub, 'center'); y += 20; } return y + 10; };
+  const cv = document.createElement('canvas'), g = cv.getContext('2d'); cv.width = W; cv.height = 8; const H = Math.ceil(draw(g, 1000)); cv.width = W * 2; cv.height = H * 2; g.scale(2, 2); draw(g, H); return cv;
+}
 let spiBlob = null, spiText = '', spiName = '';
 function spImgDraw(){
-  const sp = S.spShare, c = spCalc(sp), lang = lsGet('splitImgLang', 'zh'), cv = spCard(sp, c, lang);
+  const sp = S.spShare, c = spCalc(sp), lang = lsGet('splitImgLang', 'zh'), dt = lsGet('splitImgDetail', true), bg = SPI_BG[lsGet('splitImgBg', 'sea')] ? lsGet('splitImgBg', 'sea') : 'sea', cv = bg === 'classic' ? spCard(sp, c, lang, dt) : spGlass(sp, c, lang, bg, dt);
+  $('#spImgBg').innerHTML = Object.entries(SPI_BG).map(([k, b]) => `<button type="button" data-bg="${k}" class="${k === bg ? 'on' : ''}" style="background:linear-gradient(135deg,${b.base.join(',')})" aria-label="${b.n}" title="${b.n}" aria-pressed="${k === bg}"></button>`).join(''); $('#spImgDetail').checked = dt;
   $$('#spImgLang button').forEach(b => b.classList.toggle('active', b.dataset.l === lang));
   $('#spImg').src = cv.toDataURL('image/png'); spiText = spText(sp, c); spiName = `split-${sp.date}.png`;
   return spiBlob = new Promise((ok, no) => cv.toBlob(b => b ? ok(b) : no(new Error('blob')), 'image/png'));
@@ -3272,7 +3319,11 @@ $('#spImgClose').addEventListener('click', () => $('#spImgOverlay').classList.re
 $('#spImgCopy').addEventListener('click', async () => toast(await spImgCopy() ? '已複製圖片，可在對話中貼上' : '此瀏覽器不能複製圖片，請按「傳送」'));
 $('#spImgShare').addEventListener('click', spImgShare);
 $('#spImgText').addEventListener('click', async () => toast(await copyText(spiText) ? '已複製文字，可貼到 WhatsApp' : '未能複製，請再試'));
-$('#spImgLang').addEventListener('click', e => { const b = e.target.closest('[data-l]'); if (b){ lsSet('splitImgLang', b.dataset.l); spImgDraw(); } });
+$('#spImgLang').addEventListener('click', e => { const b = e.target.closest('[data-l]'); if (b){ lsSet('splitImgLang', b.dataset.l); spImgRedo(); } });
+// 改變款式後重新複製，免得剪貼簿仍是舊圖
+async function spImgRedo(){ spImgDraw(); if (await spImgCopy()) toast('已更新並複製圖片'); }
+$('#spImgBg').addEventListener('click', e => { const b = e.target.closest('[data-bg]'); if (b){ lsSet('splitImgBg', b.dataset.bg); spImgRedo(); } });
+$('#spImgDetail').addEventListener('change', e => { lsSet('splitImgDetail', e.target.checked); spImgRedo(); });
 // 分享：不儲存，以編輯中的內容產生；一按即複製圖片並顯示預覽
 async function spCopy(){
   const sp = S.spEdit, n = sp.data.expenses.length, { c, err } = spCheck(sp);
