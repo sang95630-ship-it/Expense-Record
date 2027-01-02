@@ -143,15 +143,15 @@ action=inbox&token=%EXP_TOKEN&text=%body&sender=BOCHK&ts=%TIMES
 **2. Task「截圖記帳」**
 1. **Task → Wait**：3 秒（等截圖儲存完成）
 2. **File → List Files**：Dir `Pictures/Screenshots`；Match `*e39d2c7de19156b0683cd93e8735f348*/*c86e6650b4a7e3cf40ab079235b0ef99*`；Variable `%files`
-3. **Task → For**：Variable `%f`；Items `%files()`
-4. **File → Read Binary**：File `%f`；To Var `%img`
+3. **Task → For**：Variable `%fname`（Tasker 變數名稱最少 3 個字元）；Items `%files()`
+4. **File → Read Binary**：File `%fname`；To Var `%img`
 5. **Net → HTTP Request**：Method `POST`；URL `%EXP_URL`；Headers `Content-Type:text/plain`；Timeout `90`；勾選 Follow Redirects 及 Continue Task After Error；Body：
    ```
-   {"action":"shot","token":"%EXP_TOKEN","name":"%f","data":"%img"}
+   {"action":"shot","token":"%EXP_TOKEN","name":"%fname","data":"%img"}
    ```
 6. **Variables → Variable Set**：`%SHOTLOG` ＝ `%TIME｜%http_data`（供檢查）
-7. **File → Delete File**：File `%f`；If `%http_data` **~** `*"act":"delete"*`
-8. **File → Move**：From `%f`；To `Pictures/ShotKeep`；If `%http_data` **~** `*"act":"keep"*`（不是付款或讀不齊：保留但不再上傳；先建立此資料夾）
+7. **File → Delete File**：File `%fname`；If `%http_data` **~** `*"act":"delete"*`
+8. **File → Move**：From `%fname`；To `Pictures/ShotKeep`；If `%http_data` **~** `*"act":"keep"*`（不是付款或讀不齊：保留但不再上傳；先建立此資料夾）
 9. **Variables → Variable Clear**：`%http_data`（避免下一張圖誤用上一張的結果）
 10. **Task → End For**
 
