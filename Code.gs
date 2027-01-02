@@ -1,7 +1,7 @@
 /**** 記帳簿 後端：貼到 Google Sheet → 擴充功能 → Apps Script ****/
 // TOKEN 不再寫在程式碼內：請到「專案設定 → 指令碼屬性」新增屬性 TOKEN（值 = 你的密碼）。
 // 之後更新 Code.gs 可直接整份貼上；更換 TOKEN 只需改屬性值，毋須重新部署。
-const API_VERSION = 15;            // 前端用來檢查 Code.gs 是否已更新
+const API_VERSION = 16;            // 前端用來檢查 Code.gs 是否已更新
 const BACKUP_FOLDER = '記帳簿備份'; // Google Drive 備份資料夾名稱
 const BACKUP_KEEP = 8;            // 保留最近 8 份（約 2 個月）
 const REC = 'Records', FIX = 'Fixed', ITEMS = 'Items', SETTINGS = 'Settings', INBOX = 'Inbox', MERCH = 'Merchants';
@@ -335,10 +335,11 @@ function get_(p) {
 
 function doPost(e) {
   let b;
-  try { b = JSON.parse(e.postData.contents); }
+  try { b = JSON.parse(String(e.postData.contents).replace(/[\r\n]+/g, '')); } // base64 圖片可能帶換行
   catch (err) { b = e.parameter && e.parameter.action ? e.parameter : null; } // Tasker 可用 application/x-www-form-urlencoded
   if (!b) return json_({ ok: false, error: 'bad request' });
   return handle_(b, () => {
+    if (b.action === 'shot') { b.text = ocr_(b.data, b.name); b.data = ''; } // OCR 需數秒，不佔用寫入鎖
     const lock = LockService.getScriptLock();
     lock.waitLock(15000);
     try { return write_(b); } finally { dropRecCache_(); lock.releaseLock(); } // 任何寫入後伺服器快取失效
@@ -388,6 +389,7 @@ function write_(b) {
       return {};
     }
     case 'inbox': return inbox_(b);
+    case 'shot': return shot_(b);
     case 'confirmInbox': {
       const ib = sheet_(INBOX), row = findRow_(ib, b.id);
       if (!row) throw new Error('找不到此通知');
@@ -619,12 +621,22 @@ function inbox_(b) {
   if (!p) { ib.appendRow([id, ts, String(b.sender || ''), text, '', '', '', '', '', 'skip', '', '']); return { status: 'skip' }; }
   const hkd = p.cur === 'HKD' ? p.amt : round2_(p.amt * fxRate_(p.cur));
   const key = merchKey_(p.merchant), generic = isGeneric_(key), rule = generic ? null : findRule_(key);
+  const v = ib.getDataRange().getValues().slice(1), plat = platOf_(p.merchant);
+  // 付款截圖比短訊先到：同平台、同金額、SHOT_HOURS 內、非餘額付款、未配對過 → 短訊併入該筆
+  const si = plat ? nearest_(v, ts, r => isShot_(r) && Number(r[7]) === hkd && sug_(r).plat === plat && !sug_(r).bal && !sug_(r).sms) : -1;
+  if (si >= 0) {
+    ib.getRange(si + 2, 12).setValue(JSON.stringify(Object.assign(sug_(v[si]), { sms: id })));
+    ib.appendRow([id, ts, p.source, text, p.merchant, p.cur, p.amt, hkd, p.date, 'merged', v[si][0], JSON.stringify({ plat: plat, shot: v[si][0] })]);
+    return { status: 'merged' };
+  }
   // 可能重複：不同短訊、同一港元金額、DUP_MINUTES 內（例如繳費短訊＋信用卡短訊）
-  const v = ib.getDataRange().getValues().slice(1);
   const dupOf = v.find(r => r[0] !== id && r[9] !== 'skip' && Number(r[7]) === hkd && r[1] instanceof Date && Math.abs(r[1] - ts) < DUP_MINUTES * 60000);
   const suggest = rule && rule.mode !== 'ignore'
     ? { section: rule.section, item: rule.item, remark: rule.remark || p.merchant, rule: true }
     : { section: '日常', item: '餐飲', remark: generic ? '' : p.merchant, generic: generic };
+  // 短訊遲到（例如在內地沒有訊號）：超過 SIGNAL_MINUTES 的付款訊號不自動合併，只提示
+  const late = plat && v.find(r => r[9] === 'wait' && String(r[4]) === plat && r[1] instanceof Date && Math.abs(r[1] - ts) >= SIGNAL_MINUTES * 60000 && Math.abs(r[1] - ts) < 6 * 3600000);
+  if (late) suggest.dup = `可能與 ${fmt_(late[1], 'HH:mm')} 的「${late[4]}（金額待填）」是同一筆`;
   if (dupOf) suggest.dup = `可能與 ${fmt_(dupOf[1], 'HH:mm')} 的「${dupOf[4]}」${money_('HKD', hkd)} 重複`;
   let status = 'pending', recId = '';
   const what = `${p.merchant} ${money_(p.cur, p.amt)}${p.cur !== 'HKD' ? `（≈ ${money_('HKD', hkd)}）` : ''}`;
@@ -650,11 +662,156 @@ function paySignal_(ib, sig, text, ts, sender) {
   // 同一通知可能被轉發多次（通知更新）：2 分鐘內同平台的訊號視為重複
   if (v.some(r => String(r[4]) === sig.name && ['wait', 'pending', 'merged'].indexOf(String(r[9])) >= 0 && r[1] instanceof Date && Math.abs(r[1] - ts) < 120000 && !Number(r[7]))) return { status: 'dup' };
   const id = 'ib_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, text + '|' + ts.getTime(), Utilities.Charset.UTF_8)).slice(0, 20);
-  const bank = v.find(r => sig.card.test(String(r[4])) && Number(r[7]) > 0 && r[1] instanceof Date && Math.abs(r[1] - ts) < win);
+  const bank = v.find(r => (sig.card.test(String(r[4])) || sug_(r).plat === sig.name) && Number(r[7]) > 0 && r[1] instanceof Date && Math.abs(r[1] - ts) < win);
   const status = bank ? 'merged' : 'wait';
   ib.appendRow([id, ts, sender || sig.name, text, sig.name, 'HKD', 0, 0, fmt_(ts, 'yyyy-MM-dd'), status, bank ? bank[0] : '',
     JSON.stringify({ section: '日常', item: '餐飲', remark: '', generic: true, needAmt: true })]);
   return { status: status };
+}
+
+/* ───── 付款截圖（API_VERSION 16）：Tasker 上傳 WeChat Pay HK「付款憑證」／AlipayHK「通知」頁截圖 → Drive OCR → 逐筆處理 ─────
+ * 需要在 Apps Script「服務」加入 Drive API（v3）。回傳 act：delete＝已處理，手機可刪圖；keep＝不是付款或讀不齊，保留 */
+const SHOT_APPS = { e39d2c7de19156b0683cd93e8735f348: 'WeChat Pay', c86e6650b4a7e3cf40ab079235b0ef99: 'AlipayHK' }; // ColorOS 截圖檔名尾＝套件名稱的 MD5
+const SHOT_HOURS = 24; // 截圖與銀行短訊的配對範圍（同平台、同金額，取時間最接近）
+function platOf_(m) { return /ALIPAY/i.test(m) ? 'AlipayHK' : /WECHAT|WEIXIN/i.test(m) ? 'WeChat Pay' : ''; }
+function sug_(r) { try { return JSON.parse(r[11] || '{}') || {}; } catch (e) { return {}; } }
+function isShot_(r) { return String(r[2]).indexOf('截圖') === 0; }
+function nearest_(v, t, ok) {
+  let best = -1, d = SHOT_HOURS * 3600000;
+  v.forEach((r, i) => { if (!(r[1] instanceof Date)) return; const x = Math.abs(r[1] - t); if (x <= d && ok(r)) { best = i; d = x; } });
+  return best;
+}
+function ocrBlob_(blob) {
+  if (typeof Drive === 'undefined') throw new Error('未加入 Drive API：Apps Script 左邊「服務」→ ＋ → Drive API');
+  const f = Drive.Files.create({ name: '記帳簿 OCR 暫存', mimeType: 'application/vnd.google-apps.document' }, blob);
+  try {
+    const r = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + f.id + '/export?mimeType=text%2Fplain',
+      { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+    if (r.getResponseCode() !== 200) throw new Error('OCR 讀取失敗（' + r.getResponseCode() + '）');
+    return r.getContentText('UTF-8');
+  } finally { try { Drive.Files.remove(f.id); } catch (e) { DriveApp.getFileById(f.id).setTrashed(true); } }
+}
+function ocr_(data, name) {
+  if (!data) throw new Error('沒有圖片');
+  return ocrBlob_(Utilities.newBlob(Utilities.base64Decode(String(data).replace(/\s+/g, '')), /\.png$/i.test(name) ? 'image/png' : 'image/jpeg', 'shot'));
+}
+function at_(ymd, hm) { return Utilities.parseDate(ymd + ' ' + ('0' + hm).slice(-5), tz_(), 'yyyy-MM-dd HH:mm'); }
+/** 截圖上的時間（昨天 20:21／星期三 12:07／01/01 21:08／12月30日 20:21／2026年12月30日 20:21／20:21）→ Date；now＝截圖時間 */
+function shotTime_(s, now) {
+  const hm = (s.match(/(\d{1,2}:\d{2})(?::\d{2})?$/) || [])[1]; if (!hm) return null;
+  const back = n => at_(fmt_(new Date(now.getTime() - n * 86400000), 'yyyy-MM-dd'), hm), p2 = n => ('0' + n).slice(-2);
+  let m;
+  if ((m = s.match(/^(\d{4})\s*[年\/-]\s*(\d{1,2})\s*[月\/-]\s*(\d{1,2})/))) return at_(`${m[1]}-${p2(m[2])}-${p2(m[3])}`, hm);
+  let d = 0, mo = 0;
+  if ((m = s.match(/^(\d{1,2})\s*月\s*(\d{1,2})\s*日/))) { mo = m[1]; d = m[2]; }
+  else if ((m = s.match(/^(\d{1,2})\/(\d{1,2})\s/))) { d = m[1]; mo = m[2]; } // AlipayHK：日／月
+  if (d) { const y = Number(fmt_(now, 'yyyy')), x = at_(`${y}-${p2(mo)}-${p2(d)}`, hm); return x - now > 86400000 ? at_(`${y - 1}-${p2(mo)}-${p2(d)}`, hm) : x; }
+  if (/^昨[天日]/.test(s)) return back(1);
+  if (/^前[天日]/.test(s)) return back(2);
+  if ((m = s.match(/^(?:星期|週|周)([日天一二三四五六])/))) { const w = '日一二三四五六'.indexOf(m[1].replace('天', '日')), c = Number(fmt_(now, 'u')) % 7; return back((c - w + 7) % 7 || 7); }
+  return back(0);
+}
+const SHOT_TIME = /^(?:(?:今天|今日|昨天|昨日|前天|前日|(?:星期|週|周)[日天一二三四五六]|\d{1,2}\/\d{1,2}|(?:\d{4}\s*年\s*)?\d{1,2}\s*月\s*\d{1,2}\s*日|\d{4}[\/-]\d{1,2}[\/-]\d{1,2})\s*)?\d{1,2}:\d{2}$/;
+const SHOT_AMT = /^(?:HK\s*\$|HKD)\s*([\d,]+\.\d{2})$/i;
+/** OCR 文字 → { list:[{merchant, amt, at, method}], bad:讀不齊的付款數目 } */
+function parseShot_(text, app, now) {
+  const L = String(text).replace(/\uFEFF/g, '').split(/\r?\n/).map(s => s.replace(/[\u00a0\s]+/g, ' ').trim()).filter(Boolean), list = [];
+  let bad = 0;
+  const amtOf = a => { const s = a.find(x => SHOT_AMT.test(x)); return s ? Number(s.match(SHOT_AMT)[1].replace(/,/g, '')) : 0; };
+  if (app === 'AlipayHK') {
+    const mk = []; // 每張卡：狀態行（付款成功／退款…）及其商戶行
+    L.forEach((s, i) => { if (!/^(付款成功|退款.{0,6}|轉賬成功|收款成功|增值成功|.{0,6}已到賬)$/.test(s)) return;
+      let h = i - 1; while (h >= 0 && SHOT_TIME.test(L[h])) h--; mk.push({ s, i, h }); });
+    mk.forEach((k, n) => {
+      if (k.s !== '付款成功') return;
+      const B = L.slice(Math.max(k.h, 0), n + 1 < mk.length ? mk[n + 1].h : L.length), ts = B.filter(s => SHOT_TIME.test(s) && /\D.*\s/.test(s));
+      const merchant = k.h >= 0 ? L[k.h] : '', amt = amtOf(B.slice(1)), at = ts.length ? shotTime_(ts[0], now) : null;
+      if (!merchant || /^(早前|今天|今日|系統通知|盡在活動中心.*)$/.test(merchant) || !(amt > 0) || !at) { bad++; return; }
+      list.push({ merchant, amt, at, method: B.find(s => /\*{2,}\s*\d{4}|餘額/.test(s)) || '' });
+    });
+  } else {
+    const title = /(付款憑證|收款成功通知|退款.{0,4}通知|轉賬.{0,6}通知|增值.{0,4}通知|提現.{0,4}通知)$/, heads = [];
+    L.forEach((s, i) => { if (title.test(s)) heads.push(i); });
+    const first = L.findIndex(s => /^WeChat Pay HK$/i.test(s)), times = []; // 首行為手機時鐘，標題列之前的時間不計
+    L.forEach((s, i) => { if (i > 0 && SHOT_TIME.test(s) && (first < 0 || i > first || !/^\d/.test(s))) times.push(i); });
+    heads.forEach((h, n) => {
+      if (!/付款憑證$/.test(L[h])) return;
+      let B = L.slice(h + 1, n + 1 < heads.length ? heads[n + 1] : L.length); const cut = B.findIndex(s => /^查看交易明細/.test(s)); if (cut > 0) B = B.slice(0, cut);
+      const before = times.filter(i => i < h), ti = times.length === heads.length ? times[n] : before.length ? before[before.length - 1] : -1;
+      const amt = amtOf(B), at = ti >= 0 ? shotTime_(L[ti], now) : null;
+      const val = B.filter(s => !SHOT_AMT.test(s) && !SHOT_TIME.test(s) && !/^(付款金額|商戶名稱|付款方式|付款時間|交易時間|訂單金額|優惠.{0,4}|備註|詳情)$/.test(s) && !/^(?:CNY|RMB|[¥￥])/.test(s));
+      const mi = val.findIndex(s => /餘額|信用卡|扣賬卡|銀行|\*{2,}|\(\d{4}\)/.test(s)), merchant = val.slice(0, mi > 0 ? mi : 1).join(' ');
+      if (!merchant || !(amt > 0) || !at) { bad++; return; }
+      list.push({ merchant, amt, at, method: mi >= 0 ? val[mi] : '' });
+    });
+    if (!heads.length && L.some(s => /^(支付成功|付款成功)$/.test(s))) bad++; // 未支援的成功畫面
+  }
+  return { list, bad };
+}
+function shot_(b) {
+  const name = String(b.name || ''), app = SHOT_APPS[(name.match(/_([0-9a-f]{32})\.\w+$/i) || [])[1]] || (/WeChat Pay/i.test(b.text) ? 'WeChat Pay' : 'AlipayHK');
+  const fm = name.match(/(\d{4}-\d{2}-\d{2})-(\d{2})-(\d{2})/), now = fm ? at_(fm[1], fm[2] + ':' + fm[3]) : new Date(); // 以截圖時間計「昨天」，遲補送亦正確
+  props_().setProperty('INBOX_LAST', new Date().toISOString());
+  const r = parseShot_(b.text, app, now);
+  if (!r.list.length && !r.bad) return { act: 'keep', found: 0 }; // 不是付款畫面（例如聊天）：不儲存任何內容
+  const ib = ensureSheet_(INBOX, INBOX_HEAD), msg = [], out = { auto: 0, pending: 0, old: 0 };
+  r.list.sort((x, y) => x.at - y.at).forEach(p => { const s = shotOne_(ib, p, app, msg); out[s === 'auto' || s === 'pending' ? s : 'old']++; });
+  if (r.bad) msg.push(`⚠️ ${app} 截圖有 ${r.bad} 筆付款讀不齊，請重新截圖或手動記帳`);
+  if (msg.length) notify_(msg.join('\n'));
+  return Object.assign({ act: r.bad ? 'keep' : 'delete', found: r.list.length, bad: r.bad }, out);
+}
+function shotOne_(ib, p, app, msg) {
+  const v = ib.getDataRange().getValues().slice(1), bal = /餘額/.test(p.method), day = fmt_(p.at, 'yyyy-MM-dd');
+  const id = 'ib_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, ['shot', app, fmt_(p.at, 'yyyy-MM-dd HH:mm'), p.amt.toFixed(2)].join('|'), Utilities.Charset.UTF_8)).slice(0, 20);
+  if (v.some(r => r[0] === id || sug_(r).shot === id)) return 'old'; // 同一筆之前已讀過
+  const key = merchKey_(p.merchant), rule = isGeneric_(key) ? null : findRule_(key);
+  const sg = Object.assign(rule && rule.mode !== 'ignore' ? { section: rule.section, item: rule.item, remark: rule.remark || p.merchant, rule: true } : { section: '日常', item: '餐飲', remark: p.merchant }, { plat: app, bal: bal });
+  const line = `${p.merchant} ${money_('HKD', p.amt)}｜${fmt_(p.at, 'd/M HH:mm')}`;
+  const auto = (rid) => { const item = rule.item === MEAL ? '餐飲' : rule.item, sh = sheet_(MERCH);
+    addRecord_({ id: rid, date: day, section: rule.section, item: item, remark: rule.remark || p.merchant, currency: 'HKD', origAmount: p.amt, amount: p.amt });
+    sh.getRange(rule.row, 6).setValue(Number(sh.getRange(rule.row, 6).getValue() || 0) + 1); msg.push(`✅ 已入帳｜${item} ${line}`); };
+  // 付款訊號（金額待填）：同平台、SIGNAL_MINUTES 內
+  const sigs = v.map((r, i) => [r, i]).filter(([r]) => r[1] instanceof Date && String(r[4]) === app && !Number(r[7]) && Math.abs(r[1] - p.at) < SIGNAL_MINUTES * 60000);
+  const cover = (rid) => sigs.forEach(([r, i]) => { if (r[9] === 'wait') ib.getRange(i + 2, 10, 1, 2).setValues([['merged', rid]]); });
+  // 1. 信用卡付款：已有銀行短訊 → 補上商戶名稱
+  const bi = bal ? -1 : nearest_(v, p.at, r => !isShot_(r) && Number(r[7]) === p.amt && !sug_(r).shot && platOf_(String(r[4])) === app);
+  if (bi >= 0) {
+    const r = v[bi], row = bi + 2, s0 = sug_(r); cover(r[0]);
+    if (r[9] !== 'pending') { ib.getRange(row, 12).setValue(JSON.stringify(Object.assign(s0, { plat: app, shot: id }))); return 'old'; } // 已確認／略過／分帳
+    const s1 = Object.assign({}, sg, { shot: id }, s0.dup ? { dup: s0.dup } : {});
+    let st = 'pending';
+    if (rule && rule.mode === 'ignore') st = 'ignored';
+    else if (rule && rule.mode === 'auto' && !s0.dup) { auto(r[0]); st = 'auto'; }
+    else msg.push(`🔔 待確認｜${line}（已補上商戶名稱）`);
+    ib.getRange(row, 5).setValue(p.merchant);
+    ib.getRange(row, 10, 1, 3).setValues([[st, st === 'auto' ? r[0] : '', JSON.stringify(s1)]]);
+    return st;
+  }
+  // 2. 付款訊號已由用家處理（填金額入帳／略過）→ 不再重複
+  const done = sigs.find(([r]) => ['confirmed', 'dismissed', 'split'].indexOf(String(r[9])) >= 0 && !sug_(r).shot);
+  if (done) { ib.getRange(done[1] + 2, 12).setValue(JSON.stringify(Object.assign(sug_(done[0]), { shot: id }))); return 'old'; }
+  // 3. 新付款；同日同金額已有手動紀錄，或 DUP_MINUTES 內有同金額通知 → 只提示，不自動入帳
+  const near = v.find(r => r[9] !== 'skip' && Number(r[7]) === p.amt && r[1] instanceof Date && Math.abs(r[1] - p.at) < DUP_MINUTES * 60000);
+  const man = rows_(REC).find(r => ymd_(r[1]) === day && Number(r[4]) === p.amt && String(r[0]).indexOf('ib_') !== 0 && !r[7]);
+  if (near) sg.dup = `可能與 ${fmt_(near[1], 'HH:mm')} 的「${near[4]}」${money_('HKD', p.amt)} 重複`;
+  else if (man) sg.dup = `同日已有一筆 ${money_('HKD', p.amt)}（${man[3]}${man[5] ? ' ' + man[5] : ''}），可能已手動記帳`;
+  let st = 'pending';
+  if (rule && rule.mode === 'ignore') st = 'ignored';
+  else if (rule && rule.mode === 'auto' && !sg.dup) { auto(id); st = 'auto'; }
+  else msg.push(`🔔 待確認｜${line}${sg.dup ? '（可能重複）' : ''}`);
+  ib.appendRow([id, p.at, '截圖 ' + app, `${app}｜${p.merchant}｜HK$ ${p.amt.toFixed(2)}｜${fmt_(p.at, 'yyyy-MM-dd HH:mm')}｜${p.method}`, p.merchant, 'HKD', p.amt, p.amt, day, st, st === 'auto' ? id : '', JSON.stringify(sg)]);
+  cover(id);
+  return st;
+}
+/** 手動執行：以 Drive 內已上傳的 WeChat／AlipayHK 截圖測試 OCR，只在記錄顯示結果，不會入帳 */
+function testOcr() {
+  const it = DriveApp.searchFiles("title contains 'Screenshot' and mimeType contains 'image/' and trashed = false"), fs = [];
+  while (it.hasNext() && fs.length < 300) { const f = it.next(), k = (f.getName().match(/_([0-9a-f]{32})\./i) || [])[1]; if (SHOT_APPS[k]) fs.push([f, SHOT_APPS[k]]); }
+  if (!fs.length) return Logger.log('Drive 內找不到 WeChat／AlipayHK 截圖（檔名須保留原樣）');
+  fs.sort((a, b) => b[0].getDateCreated() - a[0].getDateCreated()).slice(0, 3).forEach(([f, app]) => {
+    const r = parseShot_(ocrBlob_(f.getBlob()), app, f.getDateCreated());
+    Logger.log(app + '：' + r.list.map(p => `${p.merchant}｜HK$ ${p.amt}｜${fmt_(p.at, 'yyyy-MM-dd HH:mm')}｜${p.method}`).join('\n') + (r.bad ? `\n讀不齊：${r.bad} 筆` : '') + (r.list.length || r.bad ? '' : '不是付款畫面'));
+  });
 }
 
 function findRow_(sh, id) {

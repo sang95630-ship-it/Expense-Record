@@ -131,6 +131,43 @@ action=inbox&token=%EXP_TOKEN&text=%body&sender=BOCHK&ts=%TIMES
 - 面板顯示「未連結記帳簿」（Tasker WebView 未必提供讀取變數的函數）：把 Source 改為 `https://<帳號>.github.io/Expense-Record/quick.html#u=%EXP_URL&t=%EXP_TOKEN`，Tasker 會代入兩個變數；# 後的內容不會送到伺服器，打開後即從網址列移除，並記在面板本機（`quickCfg`）
 - 想先試用：在手機 Chrome（已登入 App 的同一瀏覽器）直接打開 `quick.html`
 
+## 四之五、付款截圖自動記帳（WeChat Pay HK／AlipayHK）
+
+在 WeChat「WeChat Pay HK」（付款憑證）或 AlipayHK「通知」頁**截圖**，Tasker 便會上傳到 Code.gs，經你自己的 Google Drive 做 OCR，抽出商戶、金額及時間後入帳；伺服器確認成功才刪除手機截圖。沒有網絡時截圖留在資料夾，下次自動補送。需要 Code.gs 版本 16。
+
+**1. Apps Script**
+- 貼上新 Code.gs；左邊「**服務**」→ ＋ → **Drive API** → 新增（版本 v3，名稱保留 `Drive`）
+- 執行 `testOcr`（先把付款截圖上傳到 Google Drive，檔名保留原樣）並授權，記錄會顯示讀到的商戶及金額，不會入帳
+- 管理部署作業 → 編輯 → **新版本** → 部署
+
+**2. Task「截圖記帳」**
+1. **Task → Wait**：3 秒（等截圖儲存完成）
+2. **File → List Files**：Dir `Pictures/Screenshots`；Match `*e39d2c7de19156b0683cd93e8735f348*/*c86e6650b4a7e3cf40ab079235b0ef99*`；Variable `%files`
+3. **Task → For**：Variable `%f`；Items `%files()`
+4. **File → Read Binary**：File `%f`；To Var `%img`
+5. **Net → HTTP Request**：Method `POST`；URL `%EXP_URL`；Headers `Content-Type:text/plain`；Timeout `90`；勾選 Follow Redirects 及 Continue Task After Error；Body：
+   ```
+   {"action":"shot","token":"%EXP_TOKEN","name":"%f","data":"%img"}
+   ```
+6. **Variables → Variable Set**：`%SHOTLOG` ＝ `%TIME｜%http_data`（供檢查）
+7. **File → Delete File**：File `%f`；If `%http_data` **~** `*"act":"delete"*`
+8. **File → Move**：From `%f`；To `Pictures/ShotKeep`；If `%http_data` **~** `*"act":"keep"*`（不是付款或讀不齊：保留但不再上傳；先建立此資料夾）
+9. **Variables → Variable Clear**：`%http_data`（避免下一張圖誤用上一張的結果）
+10. **Task → End For**
+
+第一次測試時先停用第 7 步（長按 → Disable），確認入帳正確才啟用。
+
+**3. Profile**
+- **Event → File → File Modified**：File `Pictures/Screenshots` → Task「截圖記帳」
+- **Time**：From `00:00` To `23:59`，Every `30` 分鐘 → 同一 Task（沒有網絡時的補送）
+
+**規則**
+- 信用卡付款：與同平台、同金額的銀行短訊（24 小時內）合併，只補上商戶名稱；先後次序不限
+- 熟悉的商戶自動入帳；新商戶入待確認，確認時選「自動入帳」即記住
+- 同日同金額已有手動紀錄：標示可能重複，不會自動入帳
+- 「收款成功通知」、退款不記；只認 HK$ 金額
+- 同一筆付款重複截圖不會重複記帳；不是付款的截圖（例如聊天）只用作一次 OCR，不儲存內容
+
 ## 五、測試
 
 1. 在 Task 編輯畫面按 ▶ 執行一次。因為沒有短訊內容，伺服器會回覆 `skip`，這是正常的，代表連線成功。

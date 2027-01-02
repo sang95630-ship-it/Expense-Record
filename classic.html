@@ -1094,7 +1094,7 @@ function queueOp(op, r, upd){
   return o;
 }
 let flushing = false, inFlight = null, syncErr = '';
-const API_VERSION = 15; // 與 Code.gs 的 API_VERSION 對應
+const API_VERSION = 16; // 與 Code.gs 的 API_VERSION 對應
 // 同步健康狀態（只存本機）：okAt 最後成功同步時間；err／errAt 最近一次錯誤
 function noteHealth(ok, err){
   const h = lsGet('syncHealth', {});
@@ -2221,7 +2221,7 @@ async function renderRules(){
   } catch(e){ box.innerHTML = `<p class="muted small">${esc(errMsg(e))}</p>`; }
 }
 // 手動貼上短訊：送到與轉發器相同的 action=inbox
-const IB_ST = { wait:'已收到付款訊號，10 分鐘內沒有銀行短訊便會列入待確認', merged:'付款訊號已由銀行短訊涵蓋', pending:'已加入待確認', auto:'已自動入帳', ignored:'已按規則略過', skip:'未能辨認此短訊格式', dup:'此短訊之前已收過' };
+const IB_ST = { wait:'已收到付款訊號，10 分鐘內沒有銀行短訊便會列入待確認', merged:'已與同一筆付款合併', pending:'已加入待確認', auto:'已自動入帳', ignored:'已按規則略過', skip:'未能辨認此短訊格式', dup:'此短訊之前已收過' };
 $('#ibPasteGo').addEventListener('click', async () => {
   const tx = $('#ibPasteTx').value.trim(); if (!tx) return toast('請先貼上短訊內容');
   const btn = $('#ibPasteGo'); btn.disabled = true;
@@ -2236,7 +2236,7 @@ $('#ibPasteGo').addEventListener('click', async () => {
 });
 // 最近收到的通知（任何狀態）：檢查轉發器有否送到、伺服器能否辨認
 let ibLogLoaded = false;
-const IB_LBL = { wait:['等待銀行短訊',''], merged:['已由短訊涵蓋','ok'], pending:['待確認',''], auto:['已入帳','ok'], confirmed:['已確認','ok'], dismissed:['已略過',''], ignored:['規則略過',''], skip:['未能辨認','skip'], split:['已分帳','ok'] };
+const IB_LBL = { wait:['等待銀行短訊',''], merged:['已合併為同一筆','ok'], pending:['待確認',''], auto:['已入帳','ok'], confirmed:['已確認','ok'], dismissed:['已略過',''], ignored:['規則略過',''], skip:['未能辨認','skip'], split:['已分帳','ok'] };
 async function renderIbLog(){
   if (ibLogLoaded) return; const box = $('#ibLogBody');
   try {
