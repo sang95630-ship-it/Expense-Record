@@ -35,6 +35,10 @@ eq('標籤與內容分組', P(e, 'WeChat Pay', WX.replace('付款金額\nHK$ 101
 eq('退款不計', P(e, 'AlipayHK', AL.replace('付款成功\nHKD 129.00', '退款已到賬\nHKD 129.00'))[0].map(x => x[1]), [1032, 79]);
 eq('只有人民幣 → 讀不齊', P(e, 'WeChat Pay', WX.replace('HK$ 101.90', '¥ 94.00')), [[], 1]);
 eq('跨年日期', P(e, 'AlipayHK', AL.replace('01/01 21:08', '31/12 21:08'))[0][0][2], '2026-12-31 21:08');
+const WX2 = `02:13\n< 4\nWeChat Pay HK\n26/12/2026 10:57\n7.00 5GT KB/S\nWeChat Pay HK付款憑證\n付款金額\nHK$ 16.34\n¥13.80\n1CNY=1.18420HKD\n標價 匯率\n商戶名稱\n示範出行\n付款方式\nUnionPay(1234)\n詳情\n跨境匯款升級成小程式,立即體驗\n26/12/2026 12:11\nWeChat Pay HK付款憑證\n付款金額\nHK$ 819.43\n¥692.00\n1CNY=1.18414HKD\nl\n70\n標價\n匯率\n商戶名稱\n示範市海鮮飲食有限公司\n付款方式\nUnionPay(1234)\n查詢賬單\n智能客服 @\n更多功能`;
+const AL2 = `02:13\n< 通知\n系統通知\nDEMO CATERING (TUEN ... 2026/12/19 13:49\n付款成功\nHKD 139.00\n付款方式\n中銀信用卡 ****1234\n支付獎勵\n獲得=139 A. Point\n登 盡在活動中心 >\nक\nRide\n付款成功\nHKD 47.41\n2026/12/18 21:36\n付款方式\n中銀信用卡 ****1234\n訂單金額\nHKD 47.41\n登 盡在活動中心\nRide\n2026/12/12 04:44\n付款成功\nHKD 120.83\n付款方式\nUNIONPAY CARD ****1234\n訂單金額\nHKD 120.83`;
+eq('內地付款（標價、匯率、日月年）', P(e, 'WeChat Pay', WX2), [[['示範出行', 16.34, '2026-12-26 10:57', 'UnionPay(1234)'], ['示範市海鮮飲食有限公司', 819.43, '2026-12-26 12:11', 'UnionPay(1234)']], 0]);
+eq('AlipayHK 年月日、商戶與日期同行', P(e, 'AlipayHK', AL2), [[['DEMO CATERING (TUEN ...', 139, '2026-12-19 13:49', '中銀信用卡 ****1234'], ['Ride', 47.41, '2026-12-18 21:36', '中銀信用卡 ****1234'], ['Ride', 120.83, '2026-12-12 04:44', 'UNIONPAY CARD ****1234']], 0]);
 eq('星期', P(e, 'WeChat Pay', WX.replace('昨天 20:21', '星期四 20:21'))[0][0][2], '2026-12-31 20:21');
 eq('聊天不處理', [e.shot('w', '01:21\n陳大文\n昨天 20:21\n今晚食咩').act, e.I().length, e.sent.length], ['keep', 0, 0]);
 let r = e.shot('w', WX); eq('新商戶待確認', [r.ok, r.act, r.pending, e.I().length, e.I()[0][9]], [true, 'delete', 1, 1, 'pending']);

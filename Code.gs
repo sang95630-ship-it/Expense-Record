@@ -713,6 +713,7 @@ function shotTime_(s, now) {
   const back = n => at_(fmt_(new Date(now.getTime() - n * 86400000), 'yyyy-MM-dd'), hm), p2 = n => ('0' + n).slice(-2);
   let m;
   if ((m = s.match(/^(\d{4})\s*[年\/-]\s*(\d{1,2})\s*[月\/-]\s*(\d{1,2})/))) return at_(`${m[1]}-${p2(m[2])}-${p2(m[3])}`, hm);
+  if ((m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/))) return at_(`${m[3]}-${p2(m[2])}-${p2(m[1])}`, hm); // WeChat 較舊紀錄：日／月／年
   let d = 0, mo = 0;
   if ((m = s.match(/^(\d{1,2})\s*月\s*(\d{1,2})\s*日/))) { mo = m[1]; d = m[2]; }
   else if ((m = s.match(/^(\d{1,2})\/(\d{1,2})\s/))) { d = m[1]; mo = m[2]; } // AlipayHK：日／月
@@ -722,11 +723,12 @@ function shotTime_(s, now) {
   if ((m = s.match(/^(?:星期|週|周)([日天一二三四五六])/))) { const w = '日一二三四五六'.indexOf(m[1].replace('天', '日')), c = Number(fmt_(now, 'u')) % 7; return back((c - w + 7) % 7 || 7); }
   return back(0);
 }
-const SHOT_TIME = /^(?:(?:今天|今日|昨天|昨日|前天|前日|(?:星期|週|周)[日天一二三四五六]|\d{1,2}\/\d{1,2}|(?:\d{4}\s*年\s*)?\d{1,2}\s*月\s*\d{1,2}\s*日|\d{4}[\/-]\d{1,2}[\/-]\d{1,2})\s*)?\d{1,2}:\d{2}$/;
+const SHOT_TIME = /^(?:(?:今天|今日|昨天|昨日|前天|前日|(?:星期|週|周)[日天一二三四五六]|\d{1,2}\/\d{1,2}(?:\/\d{4})?|(?:\d{4}\s*年\s*)?\d{1,2}\s*月\s*\d{1,2}\s*日|\d{4}[\/-]\d{1,2}[\/-]\d{1,2})\s*)?\d{1,2}:\d{2}$/;
 const SHOT_AMT = /^(?:HK\s*\$|HKD)\s*([\d,]+\.\d{2})$/i;
 /** OCR 文字 → { list:[{merchant, amt, at, method}], bad:讀不齊的付款數目 } */
 function parseShot_(text, app, now) {
-  const L = String(text).replace(/\uFEFF/g, '').split(/\r?\n/).map(s => s.replace(/[\u00a0\s]+/g, ' ').trim()).filter(Boolean), list = [];
+  const L = String(text).replace(/\uFEFF/g, '').split(/\r?\n/).map(s => s.replace(/[\u00a0\s]+/g, ' ').trim()).filter(Boolean)
+    .reduce((a, s) => { const m = app === 'AlipayHK' && s.match(/^(.*\D) ((?:\d{4}\/)?\d{1,2}\/\d{1,2} \d{1,2}:\d{2})$/); return a.concat(m ? [m[1].trim(), m[2]] : s); }, []), list = []; // 商戶與日期同一行 → 分開
   let bad = 0;
   const amtOf = a => { const s = a.find(x => SHOT_AMT.test(x)); return s ? Number(s.match(SHOT_AMT)[1].replace(/,/g, '')) : 0; };
   if (app === 'AlipayHK') {
@@ -750,8 +752,12 @@ function parseShot_(text, app, now) {
       let B = L.slice(h + 1, n + 1 < heads.length ? heads[n + 1] : L.length); const cut = B.findIndex(s => /^查看交易明細/.test(s)); if (cut > 0) B = B.slice(0, cut);
       const before = times.filter(i => i < h), ti = times.length === heads.length ? times[n] : before.length ? before[before.length - 1] : -1;
       const amt = amtOf(B), at = ti >= 0 ? shotTime_(L[ti], now) : null;
-      const val = B.filter(s => !SHOT_AMT.test(s) && !SHOT_TIME.test(s) && !/^(付款金額|商戶名稱|付款方式|付款時間|交易時間|訂單金額|優惠.{0,4}|備註|詳情)$/.test(s) && !/^(?:CNY|RMB|[¥￥])/.test(s));
-      const mi = val.findIndex(s => /餘額|信用卡|扣賬卡|銀行|\*{2,}|\(\d{4}\)/.test(s)), merchant = val.slice(0, mi > 0 ? mi : 1).join(' ');
+      const lab = /^(?:(?:付款金額|商戶名稱|付款方式|付款時間|交易時間|訂單金額|標價|匯率|優惠.{0,4}|備註|詳情)\s*)+$/;
+      const ok = s => !lab.test(s) && !SHOT_AMT.test(s) && !SHOT_TIME.test(s) && !/^(?:CNY|RMB|[¥￥])|^1\s*[A-Z]{3}\s*=/.test(s);
+      const val = B.filter(ok), isPay = s => /餘額|信用卡|扣賬卡|銀行|\*{2,}|\(\d{4}\)$/.test(s), mi = val.findIndex(isPay);
+      const li = B.indexOf('商戶名稱'), near = []; // 先取「商戶名稱」後至下一個標籤；標籤與內容分組時才按次序推斷
+      if (li >= 0) for (let i = li + 1; i < B.length && ok(B[i]) && !isPay(B[i]); i++) near.push(B[i]);
+      const merchant = (near.length ? near : val.slice(0, mi > 0 ? mi : 1)).join(' ');
       if (!merchant || !(amt > 0) || !at) { bad++; return; }
       list.push({ merchant, amt, at, method: mi >= 0 ? val[mi] : '' });
     });

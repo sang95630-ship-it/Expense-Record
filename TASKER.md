@@ -145,7 +145,7 @@ action=inbox&token=%EXP_TOKEN&text=%body&sender=BOCHK&ts=%TIMES
 2. **File → List Files**：Dir `Pictures/Screenshots`；Match `*e39d2c7de19156b0683cd93e8735f348*/*c86e6650b4a7e3cf40ab079235b0ef99*`；Variable `%files`
 3. **Task → For**：Variable `%fname`（Tasker 變數名稱最少 3 個字元）；Items `%files()`
 4. **File → Read Binary**：File `%fname`；To Var `%img`
-5. **Net → HTTP Request**：Method `POST`；URL `%EXP_URL`；Headers `Content-Type:text/plain`；Timeout `90`；勾選 Follow Redirects 及 Continue Task After Error；Body：
+5. **Net → HTTP Request**：Method `POST`；URL `%EXP_URL`；Headers `Content-Type:text/plain`（`-` 兩邊不可有空格，否則帶圖片時回 400）；Timeout `60`；勾選 Follow Redirects 及 Continue Task After Error；Body：
    ```
    {"action":"shot","token":"%EXP_TOKEN","name":"%fname","data":"%img"}
    ```
