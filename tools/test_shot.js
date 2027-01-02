@@ -3,6 +3,7 @@ process.env.TZ = 'Asia/Hong_Kong';
 const fs = require('fs'), vm = require('vm'), crypto = require('crypto'), src = fs.readFileSync(__dirname + '/../Code.gs', 'utf8');
 const pad = n => String(n).padStart(2, '0');
 const F = (d, p) => p.replace(/yyyy|MM|dd|HH|mm|d|M|H|m|u/g, k => ({ yyyy:d.getFullYear(), MM:pad(d.getMonth() + 1), dd:pad(d.getDate()), HH:pad(d.getHours()), mm:pad(d.getMinutes()), d:d.getDate(), M:d.getMonth() + 1, H:d.getHours(), m:d.getMinutes(), u:d.getDay() || 7 })[k]);
+const e0 = { drop:0 };
 function env(){
   const sheets = {}, sent = [], props = { TOKEN:'x'.repeat(20) };
   const mk = n => { const D = []; return sheets[n] = { D, appendRow:r => D.push(r.slice()), setFrozenRows(){}, getLastRow:() => D.length, getLastColumn:() => 13,
@@ -13,9 +14,9 @@ function env(){
   const ss = { getSpreadsheetTimeZone:() => 'Asia/Hong_Kong', getSheetByName:n => sheets[n] || null, insertSheet:mk, getUrl:() => '' };
   const g = vm.createContext({ console, Date, SpreadsheetApp:{ getActive:() => ss }, Logger:{ log(){} }, PropertiesService:{ getScriptProperties:() => ({ getProperty:k => props[k] ?? null, setProperty:(k, v) => { props[k] = v; } }) },
     CacheService:{ getScriptCache:() => ({ get:() => null, put(){}, getAll:() => ({}), putAll(){} }) }, LockService:{ getScriptLock:() => ({ waitLock(){}, releaseLock(){} }) },
-    ContentService:{ createTextOutput:x => ({ setMimeType:() => x }), MimeType:{} },
+    DriveApp:{ getFileById:() => ({ setTrashed:() => { e0.drop++; } }) }, ContentService:{ createTextOutput:x => ({ setMimeType:() => x }), MimeType:{} },
     Utilities:{ formatDate:(d, z, p) => F(d, p), parseDate:s => new Date(s.replace(' ', 'T') + ':00+08:00'), DigestAlgorithm:{}, Charset:{}, computeDigest:(a, s) => crypto.createHash('md5').update(s).digest(), base64EncodeWebSafe:b => b.toString('base64url'), getUuid:() => crypto.randomUUID() } });
-  vm.runInContext(src.replace(/^const /gm, 'var '), g); vm.runInContext('ocr_ = d => d; notify_ = t => { SENT.push(t); return true; }', Object.assign(g, { SENT:sent }));
+  vm.runInContext(src.replace(/^const /gm, 'var '), g); vm.runInContext('shotIn_ = b => { b.text = b.data; b.file = "F"; }; notify_ = t => { SENT.push(t); return true; }', Object.assign(g, { SENT:sent }));
   ['Records', 'Fixed', 'Inbox', 'Merchants', 'Trips'].forEach(n => mk(n).D.push(Array.from(g[{ Records:'REC_HEAD', Fixed:'FIX_HEAD', Inbox:'INBOX_HEAD', Merchants:'MERCH_HEAD', Trips:'TRIPS_HEAD' }[n]])));
   const post = b => JSON.parse(g.doPost({ postData:{ contents:JSON.stringify({ token:props.TOKEN, ...b }) } }));
   const H = { w:'e39d2c7de19156b0683cd93e8735f348', a:'c86e6650b4a7e3cf40ab079235b0ef99' };
@@ -51,4 +52,5 @@ e = env(); e.shot('w', WX); eq('截圖後才收到訊號', e.sms(SIG, '2027-01-0
 e = env(); e.sms(SIG, '2027-01-02T20:21:30'); e.post({ action:'dismissInbox', id:e.I()[0][0] }); r = e.shot('w', WX); eq('已略過的訊號不再出現', [r.old, e.I().length], [1, 1]);
 e = env(); e.rule('DEMO FOOD LIMITED', 'auto'); e.rec(['m1', '2027-01-02', '日常', '餐飲', 101.9, '晚飯', new Date(), '', 'HKD', 1, 101.9, '', '']); r = e.shot('w', WX); eq('已手動記帳 → 只提示', [r.auto, r.pending, e.R().length, /可能已手動記帳/.test(e.I()[0][11])], [0, 1, 1, true]);
 e = env(); e.sms(SIG, '2027-01-02T20:21:30'); r = e.sms('中銀信用卡尾號1234於02/01在WECHAT PAY交易HKD 88.00', '2027-01-02T22:00:00'); eq('短訊遲到只提示', [r.status, /是同一筆/.test(e.I()[1][11])], ['pending', true]);
+e = env(); e0.drop = 0; e.shot('w', WX); eq('入帳後刪 Drive 截圖', e0.drop, 1); e.shot('w', WX.replace('HK$ 101.90', '¥ 94.00')); eq('讀不齊保留 Drive 截圖', e0.drop, 1); e.shot('w', '聊天'); eq('非付款刪 Drive 截圖', e0.drop, 2);
 console.log(fail ? `✗ ${fail}/${n} 項失敗` : `✓ ${n} 項全部通過`); process.exit(fail ? 1 : 0);

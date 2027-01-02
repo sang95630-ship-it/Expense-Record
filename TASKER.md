@@ -133,7 +133,7 @@ action=inbox&token=%EXP_TOKEN&text=%body&sender=BOCHK&ts=%TIMES
 
 ## 四之五、付款截圖自動記帳（WeChat Pay HK／AlipayHK）
 
-在 WeChat「WeChat Pay HK」（付款憑證）或 AlipayHK「通知」頁**截圖**，Tasker 便會上傳到 Code.gs，經你自己的 Google Drive 做 OCR，抽出商戶、金額及時間後入帳；伺服器確認成功才刪除手機截圖。沒有網絡時截圖留在資料夾，下次自動補送。需要 Code.gs 版本 16。
+在 WeChat「WeChat Pay HK」（付款憑證）或 AlipayHK「通知」頁**截圖**，Tasker 便會上傳到 Code.gs，存入 Google Drive「記帳簿備份／記帳簿截圖」並做 OCR（入帳後 Drive 截圖移到垃圾桶，讀不齊的會留下），抽出商戶、金額及時間後入帳；伺服器確認成功才刪除手機截圖。沒有網絡時截圖留在資料夾，下次自動補送。需要 Code.gs 版本 16。
 
 **1. Apps Script**
 - 貼上新 Code.gs；左邊「**服務**」→ ＋ → **Drive API** → 新增（版本 v3，名稱保留 `Drive`）

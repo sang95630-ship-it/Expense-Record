@@ -339,7 +339,7 @@ function doPost(e) {
   catch (err) { b = e.parameter && e.parameter.action ? e.parameter : null; } // Tasker 可用 application/x-www-form-urlencoded
   if (!b) return json_({ ok: false, error: 'bad request' });
   return handle_(b, () => {
-    if (b.action === 'shot') { b.text = ocr_(b.data, b.name); b.data = ''; } // OCR 需數秒，不佔用寫入鎖
+    if (b.action === 'shot') { shotIn_(b); b.data = ''; } // OCR 需數秒，不佔用寫入鎖
     const lock = LockService.getScriptLock();
     lock.waitLock(15000);
     try { return write_(b); } finally { dropRecCache_(); lock.releaseLock(); } // 任何寫入後伺服器快取失效
@@ -691,10 +691,21 @@ function ocrBlob_(blob) {
     return r.getContentText('UTF-8');
   } finally { try { Drive.Files.remove(f.id); } catch (e) { DriveApp.getFileById(f.id).setTrashed(true); } }
 }
-function ocr_(data, name) {
-  if (!data) throw new Error('沒有圖片');
-  return ocrBlob_(Utilities.newBlob(Utilities.base64Decode(String(data).replace(/\s+/g, '')), /\.png$/i.test(name) ? 'image/png' : 'image/jpeg', 'shot'));
+const SHOT_FOLDER = '記帳簿截圖'; // 位於「記帳簿備份」內；入帳後移到垃圾桶（30 日內可還原），讀不齊的留在此資料夾
+function shotFolder_() {
+  const a = DriveApp.getFoldersByName(BACKUP_FOLDER), root = a.hasNext() ? a.next() : DriveApp.createFolder(BACKUP_FOLDER), s = root.getFoldersByName(SHOT_FOLDER);
+  return s.hasNext() ? s.next() : root.createFolder(SHOT_FOLDER);
 }
+/** 截圖存入 Drive 資料夾 → OCR；補送同一張時先取代舊檔 */
+function shotIn_(b) {
+  if (!b.data) throw new Error('沒有圖片');
+  const name = String(b.name || 'shot.jpg').split('/').pop(), folder = shotFolder_(), old = folder.getFilesByName(name);
+  while (old.hasNext()) old.next().setTrashed(true);
+  const blob = Utilities.newBlob(Utilities.base64Decode(String(b.data).replace(/\s+/g, '')), /\.png$/i.test(name) ? 'image/png' : 'image/jpeg', name);
+  b.file = folder.createFile(blob).getId();
+  b.text = ocrBlob_(blob);
+}
+function shotDrop_(b) { if (b.file) try { DriveApp.getFileById(b.file).setTrashed(true); } catch (e) { Logger.log(e); } }
 function at_(ymd, hm) { return Utilities.parseDate(ymd + ' ' + ('0' + hm).slice(-5), tz_(), 'yyyy-MM-dd HH:mm'); }
 /** 截圖上的時間（昨天 20:21／星期三 12:07／01/01 21:08／12月30日 20:21／2026年12月30日 20:21／20:21）→ Date；now＝截圖時間 */
 function shotTime_(s, now) {
@@ -753,10 +764,11 @@ function shot_(b) {
   const fm = name.match(/(\d{4}-\d{2}-\d{2})-(\d{2})-(\d{2})/), now = fm ? at_(fm[1], fm[2] + ':' + fm[3]) : new Date(); // 以截圖時間計「昨天」，遲補送亦正確
   props_().setProperty('INBOX_LAST', new Date().toISOString());
   const r = parseShot_(b.text, app, now);
-  if (!r.list.length && !r.bad) return { act: 'keep', found: 0 }; // 不是付款畫面（例如聊天）：不儲存任何內容
+  if (!r.list.length && !r.bad) { shotDrop_(b); return { act: 'keep', found: 0 }; } // 不是付款畫面（例如聊天）：不儲存任何內容
   const ib = ensureSheet_(INBOX, INBOX_HEAD), msg = [], out = { auto: 0, pending: 0, old: 0 };
   r.list.sort((x, y) => x.at - y.at).forEach(p => { const s = shotOne_(ib, p, app, msg); out[s === 'auto' || s === 'pending' ? s : 'old']++; });
   if (r.bad) msg.push(`⚠️ ${app} 截圖有 ${r.bad} 筆付款讀不齊，請重新截圖或手動記帳`);
+  if (!r.bad) shotDrop_(b); // 全部處理完才刪除 Drive 截圖
   if (msg.length) notify_(msg.join('\n'));
   return Object.assign({ act: r.bad ? 'keep' : 'delete', found: r.list.length, bad: r.bad }, out);
 }
